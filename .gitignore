@@ -1,0 +1,69 @@
+# Build and publish output
+[Bb]in/
+[Oo]bj/
+[Pp]ublish/
+[Aa]rtifacts/
+[Dd]ist/
+
+# .NET generated files
+*.user
+*.rsuser
+*.suo
+*.userosscache
+*.sln.docstates
+*.nupkg
+*.snupkg
+*.coverage
+*.coveragexml
+*.pdb
+TestResults/
+
+# WPF / MSBuild temporary projects
+*_wpftmp.csproj
+*_wpftmp.csproj.nuget.dgspec.json
+*_wpftmp.csproj.nuget.g.props
+*_wpftmp.csproj.nuget.g.targets
+
+# Visual Studio
+.vs/
+*.VC.db
+*.VC.VC.opendb
+*.opendb
+ipch/
+
+# JetBrains Rider
+.idea/
+*.sln.iml
+
+# VS Code / Cursor local workspace settings
+.vscode/
+.cursor/
+
+# NuGet local package caches
+packages/
+*.nuget.props
+*.nuget.targets
+
+# Logs and crash dumps
+*.log
+*.tlog
+*.tmp
+*.temp
+*.bak
+*.orig
+*.dmp
+*.mdmp
+
+# Local diagnostic tools
+dbgview*.exe
+
+# Windows and macOS filesystem noise
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store
+
+# Local environment files
+.env
+.env.*
+!.env.example

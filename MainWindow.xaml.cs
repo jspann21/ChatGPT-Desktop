@@ -1,0 +1,964 @@
+﻿using System;
+using System.IO;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using Microsoft.Web.WebView2.Core;
+using System.Windows.Forms;
+using System.Diagnostics;
+using Microsoft.Win32;
+using System.Threading;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Interop;
+
+namespace ChatGPTDesktop;
+
+/// <summary>
+/// Interaction logic for MainWindow.xaml
+/// </summary>
+public partial class MainWindow : Window
+{
+	private const string ChatGptUrl = "https://chatgpt.com/";
+	private const string PersistentDataFolderName = "ChatGPTDesktop.WebView2";
+	private const int MinimumSplashDurationMilliseconds = 350;
+	private const CoreWebView2BrowsingDataKinds ExitBrowsingDataKinds =
+		CoreWebView2BrowsingDataKinds.Cookies |
+		CoreWebView2BrowsingDataKinds.AllDomStorage |
+		CoreWebView2BrowsingDataKinds.DiskCache |
+		CoreWebView2BrowsingDataKinds.BrowsingHistory |
+		CoreWebView2BrowsingDataKinds.DownloadHistory |
+		CoreWebView2BrowsingDataKinds.Settings |
+		CoreWebView2BrowsingDataKinds.ServiceWorkers;
+	private static readonly System.Collections.Generic.IReadOnlyDictionary<string, SolidColorBrush> DarkThemeBrushes = CreateDarkThemeBrushes();
+	private WindowSettings? _savedSettings = null;
+	private AppSettings _appSettings = AppSettings.Load();
+	private bool _customZoomMenuEnabled = true;
+	private double _zoomStep = 0.1;
+	private string? _desktopUserAgent;
+	private DownloadManager? _downloadManager;
+	private NotifyIcon? _trayIcon;
+	private System.Drawing.Icon? _trayIconImage;
+	private bool _isHiddenToTray;
+	private bool _hasShownTrayTip;
+	private WindowState _lastVisibleWindowState = WindowState.Normal;
+	private Rect _lastNormalBounds;
+	private bool _hasLastNormalBounds;
+	private bool _isApplyingWindowSettings;
+	private bool _exitPrivacyCleanupStarted;
+	private bool _exitPrivacyCleanupFinished;
+	private bool _didShowAfterInit = false;
+	private readonly Stopwatch _startupStopwatch = new();
+	private readonly System.Windows.Threading.DispatcherTimer _zoomSaveTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+	private readonly System.Windows.Threading.DispatcherTimer _windowSettingsSaveTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+
+	public MainWindow(WindowSettings? savedSettings = null)
+	{
+		InitializeComponent();
+		Loaded += MainWindow_Loaded;
+		Closing += MainWindow_Closing;
+		SourceInitialized += MainWindow_SourceInitialized;
+		LocationChanged += MainWindow_BoundsChanged;
+		SizeChanged += MainWindow_BoundsChanged;
+		_zoomSaveTimer.Tick += (_, __) =>
+		{
+			_zoomSaveTimer.Stop();
+			SaveZoomFactor();
+		};
+		_windowSettingsSaveTimer.Tick += (_, __) =>
+		{
+			_windowSettingsSaveTimer.Stop();
+			SaveWindowSettings();
+		};
+		_savedSettings = savedSettings;
+		if (savedSettings != null)
+		{
+			_lastNormalBounds = new Rect(savedSettings.Left, savedSettings.Top, savedSettings.Width, savedSettings.Height);
+			_hasLastNormalBounds = true;
+			_lastVisibleWindowState = savedSettings.WindowState == WindowState.Maximized
+				? WindowState.Maximized
+				: WindowState.Normal;
+		}
+
+		ApplyInitialWindowPlacement();
+	}
+
+	private void ApplyInitialWindowPlacement()
+	{
+		if (_savedSettings == null)
+		{
+			WindowStartupLocation = WindowStartupLocation.CenterScreen;
+			return;
+		}
+
+		_isApplyingWindowSettings = true;
+		try
+		{
+			Left = _savedSettings.Left;
+			Top = _savedSettings.Top;
+			Width = _savedSettings.Width;
+			Height = _savedSettings.Height;
+			Topmost = _savedSettings.IsTopmost;
+			PinButton.IsChecked = Topmost;
+			WindowState = _savedSettings.WindowState == WindowState.Maximized
+				? WindowState.Maximized
+				: WindowState.Normal;
+		}
+		finally
+		{
+			_isApplyingWindowSettings = false;
+		}
+	}
+
+	private static System.Collections.Generic.IReadOnlyDictionary<string, SolidColorBrush> CreateDarkThemeBrushes()
+	{
+		static SolidColorBrush Brush(byte r, byte g, byte b)
+		{
+			var brush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(r, g, b));
+			brush.Freeze();
+			return brush;
+		}
+
+		return new System.Collections.Generic.Dictionary<string, SolidColorBrush>
+		{
+			["ColorBgBrush"] = Brush(0x0F, 0x10, 0x11),
+			["ColorPanelBrush"] = Brush(0x18, 0x1B, 0x1C),
+			["ColorPanelAltBrush"] = Brush(0x12, 0x14, 0x15),
+			["ColorTextBrush"] = Brush(0xF2, 0xF3, 0xF3),
+			["ColorTextDimBrush"] = Brush(0x92, 0x99, 0x9B),
+			["ColorBorderBrush"] = Brush(0x2A, 0x2E, 0x30),
+			["ColorAccentBrush"] = Brush(0x10, 0xA3, 0x7F),
+			["ColorDangerBrush"] = Brush(0xE0, 0x52, 0x52),
+			["ColorWarningBrush"] = Brush(0xE6, 0xA2, 0x3C)
+		};
+	}
+
+	private async void ShowAppAfterInitSafely()
+	{
+		if (!Dispatcher.CheckAccess())
+		{
+			_ = Dispatcher.BeginInvoke(new Action(ShowAppAfterInitSafely));
+			return;
+		}
+
+		if (_didShowAfterInit) return;
+		_didShowAfterInit = true;
+
+		int remainingMilliseconds = MinimumSplashDurationMilliseconds - (int)_startupStopwatch.ElapsedMilliseconds;
+		if (remainingMilliseconds > 0)
+		{
+			await Task.Delay(remainingMilliseconds);
+		}
+
+		if (!IsLoaded) return;
+
+		try
+		{
+			var animation = new DoubleAnimation(0, TimeSpan.FromMilliseconds(140))
+			{
+				EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+			};
+			animation.Completed += (_, __) =>
+			{
+				StartupOverlay.Visibility = Visibility.Collapsed;
+				WebView.Visibility = Visibility.Visible;
+			};
+			StartupOverlay.BeginAnimation(UIElement.OpacityProperty, animation);
+		}
+		catch
+		{
+			StartupOverlay.Visibility = Visibility.Collapsed;
+			WebView.Visibility = Visibility.Visible;
+		}
+	}
+
+	private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
+	{
+		_startupStopwatch.Restart();
+		CaptureNormalBounds();
+		ApplyTheme(_appSettings.Theme);
+
+		// Let WPF render the branded first frame before WebView2 and profile work begin.
+		await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+		try
+		{
+			await InitializeWebViewAsync();
+		}
+		catch
+		{
+			System.Windows.MessageBox.Show(
+				this,
+				"The secure browser profile could not be initialized. The app will close without loading web content.",
+				"Secure startup failed",
+				MessageBoxButton.OK,
+				MessageBoxImage.Error);
+			global::System.Windows.Application.Current.Shutdown();
+			return;
+		}
+		SetupMinimizeThrottle();
+		_ = MaybeRunPeriodicCleanupAsync();
+	}
+
+	private async Task InitializeWebViewAsync()
+	{
+		string userDataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+			PersistentDataFolderName);
+
+		// LocalAppData has a per-Windows-user ACL. Refuse a redirected profile directory so
+		// cookies and site data cannot be silently written somewhere else.
+		LocalDataSecurity.EnsurePrivateDirectory(userDataFolder);
+
+		var environmentOptions = new CoreWebView2EnvironmentOptions
+		{
+			ExclusiveUserDataFolderAccess = true,
+			AllowSingleSignOnUsingOSPrimaryAccount = false,
+			EnableTrackingPrevention = true
+		};
+		if (!_appSettings.HardwareAccelerationEnabled)
+		{
+			environmentOptions.AdditionalBrowserArguments = "--disable-gpu";
+		}
+
+		CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(
+			userDataFolder: userDataFolder,
+			options: environmentOptions);
+		await WebView.EnsureCoreWebView2Async(env);
+
+		try
+		{
+			// Ensure the off-screen backing surface is dark even before first navigation
+			WebView.DefaultBackgroundColor = System.Drawing.Color.FromArgb(0xFF, 0x0D, 0x11, 0x17);
+		}
+		catch { }
+
+		_desktopUserAgent = WebView.CoreWebView2.Settings.UserAgent;
+		string mobileUa = CreateMobileUserAgent(env.BrowserVersionString);
+		WebView.CoreWebView2.Settings.IsStatusBarEnabled = false;
+		WebView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = _appSettings.DefaultContextMenuEnabled;
+		WebView.CoreWebView2.Settings.AreDevToolsEnabled = false;
+		WebView.CoreWebView2.Settings.AreBrowserAcceleratorKeysEnabled = false;
+		WebView.CoreWebView2.Settings.IsZoomControlEnabled = _appSettings.KeyboardZoomEnabled;
+		try { WebView.CoreWebView2.Settings.IsPinchZoomEnabled = _appSettings.PinchZoomEnabled; } catch { }
+		WebView.CoreWebView2.Settings.AreDefaultScriptDialogsEnabled = false;
+		WebView.CoreWebView2.Settings.AreHostObjectsAllowed = false;
+		WebView.CoreWebView2.Settings.IsWebMessageEnabled = false;
+
+		// HTTPS pages must not pull passive mixed content over plaintext HTTP.
+		WebView.CoreWebView2.AddWebResourceRequestedFilter("http://*", CoreWebView2WebResourceContext.All);
+		WebView.CoreWebView2.WebResourceRequested += (_, e) =>
+		{
+			e.Response = env.CreateWebResourceResponse(
+				Stream.Null,
+				403,
+				"Blocked insecure transport",
+				"Content-Type: text/plain\r\nCache-Control: no-store");
+		};
+		
+		// WebView2 owns any optional password/autofill storage; this app never receives those values.
+		try
+		{
+			WebView.CoreWebView2.Settings.IsPasswordAutosaveEnabled = _appSettings.EnablePasswordAutosave;
+		}
+		catch { /* Older runtimes may not expose Settings.IsPasswordAutosaveEnabled */ }
+		try
+		{
+			WebView.CoreWebView2.Profile.IsPasswordAutosaveEnabled = _appSettings.EnablePasswordAutosave;
+			WebView.CoreWebView2.Profile.IsGeneralAutofillEnabled = _appSettings.EnableGeneralAutofill;
+			WebView.CoreWebView2.Profile.PreferredTrackingPreventionLevel = CoreWebView2TrackingPreventionLevel.Balanced;
+		}
+		catch { /* Profile API not available on older runtimes */ }
+
+		WebView.CoreWebView2.Settings.UserAgent = _appSettings.UserAgent == UserAgentMode.Mobile
+			? mobileUa
+			: _desktopUserAgent;
+
+		// Reveal only after the document is loaded at least once
+		WebView.CoreWebView2.DOMContentLoaded += (_, __) =>
+		{
+			try { ShowAppAfterInitSafely(); } catch { }
+		};
+		WebView.CoreWebView2.NavigationCompleted += (_, __) =>
+		{
+			try { ShowAppAfterInitSafely(); } catch { }
+		};
+
+		_customZoomMenuEnabled = _appSettings.CustomZoomMenuEnabled;
+		_zoomStep = _appSettings.ZoomStep;
+		AttachZoomContextMenu();
+
+		// Permission requests are origin-checked and shown to the user; nothing is auto-approved.
+		WebView.CoreWebView2.PermissionRequested += CoreWebView2_PermissionRequested;
+
+		// Main-frame navigation fails closed. Only exact OpenAI/ChatGPT domains and their
+		// real subdomains are allowed in-app; same-window external redirects are blocked.
+		WebView.CoreWebView2.NavigationStarting += (s, e) =>
+		{
+			e.Cancel = !WebSecurityPolicy.IsTrustedHttpsUri(e.Uri);
+		};
+
+		// Block sites with TLS errors
+		WebView.CoreWebView2.ServerCertificateErrorDetected += (s, e) =>
+		{
+			e.Action = CoreWebView2ServerCertificateErrorAction.Cancel;
+		};
+
+		// Custom OS protocol handlers can execute privileged native applications. Never launch them.
+		WebView.CoreWebView2.LaunchingExternalUriScheme += (_, e) => e.Cancel = true;
+		WebView.CoreWebView2.BasicAuthenticationRequested += (_, e) => e.Cancel = true;
+
+		// User-clicked HTTPS links may open in the system browser. Popups, HTTP, file URLs,
+		// script URLs, and custom schemes are blocked.
+		WebView.CoreWebView2.NewWindowRequested += (s, e) =>
+		{
+			e.Handled = true;
+			if (e.IsUserInitiated && WebSecurityPolicy.TryGetSafeExternalHttpsUri(e.Uri, out Uri? safeUri))
+			{
+				try { Process.Start(new ProcessStartInfo(safeUri!.AbsoluteUri) { UseShellExecute = true }); } catch { }
+			}
+		};
+
+		// Allow downloads; save to user's Downloads folder by default
+		WebView.CoreWebView2.DownloadStarting += CoreWebView2_DownloadStarting;
+
+		// Apply zoom factor after WebView is initialized
+		WebView.ZoomFactor = _appSettings.ZoomFactor;
+		
+		// Set up zoom factor change handler after initial zoom is set
+		WebView.ZoomFactorChanged += OnZoomFactorChanged;
+		
+		WebView.Source = new Uri(ChatGptUrl);
+	}
+
+	private static string CreateMobileUserAgent(string browserVersion)
+	{
+		string version = new(browserVersion.TakeWhile(character => char.IsDigit(character) || character == '.').ToArray());
+		if (string.IsNullOrWhiteSpace(version)) version = "1.0.0.0";
+		return $"Mozilla/5.0 (Linux; Android 16; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{version} Mobile Safari/537.36 EdgA/{version}";
+	}
+
+	private void OnZoomFactorChanged(object? sender, object e)
+	{
+		_zoomSaveTimer.Stop();
+		_zoomSaveTimer.Start();
+	}
+
+	private void SaveZoomFactor()
+	{
+		try
+		{
+			_appSettings.ZoomFactor = WebView.ZoomFactor;
+			_appSettings.Save();
+		}
+		catch { }
+	}
+
+	private void AttachZoomContextMenu()
+	{
+		const double minZoom = 0.5;
+		const double maxZoom = 3.0;
+
+		var env = WebView.CoreWebView2.Environment;
+		WebView.CoreWebView2.ContextMenuRequested += (s, e) =>
+		{
+			try
+			{
+				if (!_customZoomMenuEnabled) return;
+				var zoomInItem = env.CreateContextMenuItem("Zoom in", null, CoreWebView2ContextMenuItemKind.Command);
+				zoomInItem.CustomItemSelected += (_, __) => 
+				{
+					WebView.ZoomFactor = Math.Min(maxZoom, WebView.ZoomFactor + _zoomStep);
+				};
+
+				var zoomOutItem = env.CreateContextMenuItem("Zoom out", null, CoreWebView2ContextMenuItemKind.Command);
+				zoomOutItem.CustomItemSelected += (_, __) => 
+				{
+					WebView.ZoomFactor = Math.Max(minZoom, WebView.ZoomFactor - _zoomStep);
+				};
+
+				var resetItem = env.CreateContextMenuItem("Reset zoom", null, CoreWebView2ContextMenuItemKind.Command);
+				resetItem.CustomItemSelected += (_, __) => 
+				{
+					WebView.ZoomFactor = 1.0;
+				};
+
+				var sep = env.CreateContextMenuItem(string.Empty, null, CoreWebView2ContextMenuItemKind.Separator);
+
+				e.MenuItems.Insert(0, sep);
+				e.MenuItems.Insert(0, resetItem);
+				e.MenuItems.Insert(0, zoomOutItem);
+				e.MenuItems.Insert(0, zoomInItem);
+			}
+			catch
+			{
+				// Safe-guard: if context menu APIs are not available, ignore
+			}
+		};
+	}
+
+	private void CoreWebView2_NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
+	{
+		// No additional page-level CSS injection required at the moment.
+	}
+
+	private void ApplyTheme(AppTheme theme)
+	{
+		try
+		{
+			foreach (var brush in DarkThemeBrushes)
+			{
+				System.Windows.Application.Current.Resources[brush.Key] = brush.Value;
+			}
+		}
+		catch { }
+	}
+
+	private void SetupMinimizeThrottle()
+	{
+		try
+		{
+			StateChanged -= MainWindow_StateChanged;
+			StateChanged += MainWindow_StateChanged;
+			if (WindowState == WindowState.Minimized && _appSettings.MinimizeToTray)
+			{
+				HideToTray();
+			}
+			else if (WindowState != WindowState.Minimized)
+			{
+				_lastVisibleWindowState = WindowState;
+			}
+		}
+		catch { }
+	}
+
+	private void MainWindow_BoundsChanged(object? sender, EventArgs e)
+	{
+		if (_isApplyingWindowSettings || WindowState != WindowState.Normal || _isHiddenToTray) return;
+
+		CaptureNormalBounds();
+		if (!IsLoaded) return;
+
+		_windowSettingsSaveTimer.Stop();
+		_windowSettingsSaveTimer.Start();
+	}
+
+	private void CaptureNormalBounds()
+	{
+		if (_isApplyingWindowSettings || WindowState != WindowState.Normal || _isHiddenToTray) return;
+
+		double width = ActualWidth > 0 ? ActualWidth : Width;
+		double height = ActualHeight > 0 ? ActualHeight : Height;
+		if (!WindowSettings.IsValidSize(width, height)) return;
+		if (!double.IsFinite(Left) || !double.IsFinite(Top)) return;
+
+		_lastNormalBounds = new Rect(Left, Top, width, height);
+		_hasLastNormalBounds = true;
+	}
+
+	private void SaveWindowSettings()
+	{
+		if (!_hasLastNormalBounds) CaptureNormalBounds();
+		if (!_hasLastNormalBounds) return;
+
+		WindowState state = WindowState;
+		if (_isHiddenToTray || state == WindowState.Minimized)
+		{
+			state = _lastVisibleWindowState == WindowState.Maximized
+				? WindowState.Maximized
+				: WindowState.Normal;
+		}
+
+		WindowSettings.Save(new WindowSettings
+		{
+			Left = _lastNormalBounds.Left,
+			Top = _lastNormalBounds.Top,
+			Width = _lastNormalBounds.Width,
+			Height = _lastNormalBounds.Height,
+			WindowState = state,
+			IsTopmost = Topmost
+		});
+	}
+
+	private async void MainWindow_StateChanged(object? sender, EventArgs e)
+	{
+		if (WindowState == WindowState.Minimized)
+		{
+			if (_appSettings.MinimizeToTray)
+			{
+				HideToTray();
+			}
+
+			if (!_appSettings.ReduceActivityWhenMinimized) return;
+
+			try
+			{
+				await WebView.CoreWebView2.TrySuspendAsync();
+			}
+			catch { }
+		}
+		else
+		{
+			_lastVisibleWindowState = WindowState;
+			if (WindowState == WindowState.Normal) CaptureNormalBounds();
+			_windowSettingsSaveTimer.Stop();
+			_windowSettingsSaveTimer.Start();
+			try
+			{
+				try { WebView.CoreWebView2.Resume(); } catch { }
+			}
+			catch { }
+		}
+	}
+
+	private async Task MaybeRunPeriodicCleanupAsync()
+	{
+		try
+		{
+			var now = DateTime.UtcNow;
+			var last = _appSettings.LastCleanupUtc ?? now.AddDays(-365);
+			if ((now - last).TotalDays >= Math.Max(1, _appSettings.PeriodicCleanupDays))
+			{
+				string userDataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+					PersistentDataFolderName);
+				long cacheSizeCapBytes = Math.Max(64, _appSettings.CacheSizeCapMB) * 1024L * 1024L;
+				long profileSize = await Task.Run(() => GetDirectorySizeUpTo(userDataFolder, cacheSizeCapBytes + 1));
+
+				if (profileSize > cacheSizeCapBytes)
+				{
+					try
+					{
+						await WebView.CoreWebView2.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache);
+					}
+					catch { }
+				}
+
+				_appSettings.LastCleanupUtc = now;
+				_appSettings.Save();
+			}
+		}
+		catch { }
+	}
+
+	private static long GetDirectorySizeUpTo(string root, long limitBytes)
+	{
+		if (!Directory.Exists(root)) return 0;
+
+		long total = 0;
+		var pending = new System.Collections.Generic.Stack<string>();
+		pending.Push(root);
+
+		while (pending.Count > 0)
+		{
+			string current = pending.Pop();
+
+			try
+			{
+				foreach (string file in Directory.EnumerateFiles(current))
+				{
+					try
+					{
+						total += new FileInfo(file).Length;
+						if (total >= limitBytes) return total;
+					}
+					catch { }
+				}
+
+				foreach (string directory in Directory.EnumerateDirectories(current))
+				{
+					pending.Push(directory);
+				}
+			}
+			catch { }
+		}
+
+		return total;
+	}
+
+	private void CoreWebView2_PermissionRequested(object? sender, CoreWebView2PermissionRequestedEventArgs e)
+	{
+		try
+		{
+			bool isTrustedOrigin = WebSecurityPolicy.IsTrustedHttpsUri(e.Uri);
+			if (isTrustedOrigin &&
+				e.PermissionKind is CoreWebView2PermissionKind.Microphone or
+					CoreWebView2PermissionKind.Camera or
+					CoreWebView2PermissionKind.Notifications or
+					CoreWebView2PermissionKind.ClipboardRead)
+			{
+				e.State = CoreWebView2PermissionState.Default;
+				e.SavesInProfile = true;
+				return;
+			}
+
+			e.State = CoreWebView2PermissionState.Deny;
+			e.SavesInProfile = false;
+		}
+		catch
+		{
+			e.State = CoreWebView2PermissionState.Deny;
+		}
+	}
+
+	private void CoreWebView2_DownloadStarting(object? sender, CoreWebView2DownloadStartingEventArgs e)
+	{
+		try
+		{
+			var op = e.DownloadOperation;
+
+			string folder = Path.GetFullPath(_appSettings.DefaultDownloadFolder);
+			Directory.CreateDirectory(folder);
+
+			string suggestedName = WebSecurityPolicy.SanitizeDownloadFileName(e.ResultFilePath);
+
+			if (_appSettings.AskWhereToSaveDownloads)
+			{
+				e.Handled = true;
+				var sfd = new Microsoft.Win32.SaveFileDialog
+				{
+					FileName = suggestedName,
+					InitialDirectory = folder,
+					AddExtension = false,
+					OverwritePrompt = true
+				};
+				if (sfd.ShowDialog(this) == true)
+				{
+					e.ResultFilePath = sfd.FileName;
+				}
+				else
+				{
+					e.Cancel = true;
+					return;
+				}
+			}
+			else
+			{
+				string targetPath = Path.Combine(folder, suggestedName);
+				e.ResultFilePath = MakeNonClobberingPath(targetPath);
+				e.Handled = false; // allow default UI
+			}
+
+			// Track in download manager
+			if (_downloadManager == null || !_downloadManager.IsVisible)
+			{
+				_downloadManager = new DownloadManager { Owner = this };
+				_downloadManager.Show();
+			}
+			_downloadManager.TrackDownload(op);
+
+			op.StateChanged += (_, __) =>
+			{
+				if (op.State == CoreWebView2DownloadState.Completed)
+				{
+					if (_appSettings.OpenFolderWhenDone)
+					{
+						try
+						{
+							var startInfo = new ProcessStartInfo("explorer.exe") { UseShellExecute = false };
+							startInfo.ArgumentList.Add("/select,");
+							startInfo.ArgumentList.Add(op.ResultFilePath);
+							Process.Start(startInfo);
+						}
+						catch { }
+					}
+				}
+			};
+		}
+		catch
+		{
+			// A download whose destination cannot be validated must not fall back to an unknown path.
+			e.Cancel = true;
+			e.Handled = true;
+		}
+	}
+
+	private static string MakeNonClobberingPath(string desiredPath)
+	{
+		try
+		{
+			if (!File.Exists(desiredPath))
+			{
+				return desiredPath;
+			}
+
+			string directory = Path.GetDirectoryName(desiredPath) ?? string.Empty;
+			string filename = Path.GetFileNameWithoutExtension(desiredPath);
+			string extension = Path.GetExtension(desiredPath);
+			for (int i = 1; i < 10_000; i++)
+			{
+				string candidate = Path.Combine(directory, $"{filename} ({i}){extension}");
+				if (!File.Exists(candidate))
+				{
+					return candidate;
+				}
+			}
+		}
+		catch { }
+		return desiredPath;
+	}
+
+	private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+	{
+		if (e.ClickCount == 2)
+		{
+			return; // no maximize in fixed-size window
+		}
+		DragMove();
+	}
+
+	private void MinButton_Click(object sender, RoutedEventArgs e)
+	{
+		WindowState = WindowState.Minimized;
+	}
+
+	private void HideToTray()
+	{
+		if (_isHiddenToTray) return;
+
+		_windowSettingsSaveTimer.Stop();
+		SaveWindowSettings();
+		EnsureTrayIcon();
+		_isHiddenToTray = true;
+		ShowInTaskbar = false;
+		Hide();
+
+		if (_trayIcon == null) return;
+		_trayIcon.Visible = true;
+		if (!_hasShownTrayTip)
+		{
+			_hasShownTrayTip = true;
+			_trayIcon.BalloonTipTitle = "ChatGPT Desktop";
+			_trayIcon.BalloonTipText = "ChatGPT is still running in the notification area.";
+			_trayIcon.ShowBalloonTip(2000);
+		}
+	}
+
+	private void RestoreFromTray()
+	{
+		if (!Dispatcher.CheckAccess())
+		{
+			Dispatcher.BeginInvoke(new Action(RestoreFromTray));
+			return;
+		}
+
+		_isHiddenToTray = false;
+		if (_trayIcon != null) _trayIcon.Visible = false;
+		ShowInTaskbar = true;
+		Show();
+		WindowState = _lastVisibleWindowState == WindowState.Minimized
+			? WindowState.Normal
+			: _lastVisibleWindowState;
+		Activate();
+	}
+
+	private void EnsureTrayIcon()
+	{
+		if (_trayIcon != null) return;
+
+		var menu = new ContextMenuStrip();
+		menu.Items.Add("Open ChatGPT", null, (_, __) => Dispatcher.BeginInvoke(new Action(RestoreFromTray)));
+		menu.Items.Add("Settings", null, (_, __) => Dispatcher.BeginInvoke(new Action(() =>
+		{
+			RestoreFromTray();
+			ShowSettingsWindow();
+		})));
+		menu.Items.Add(new ToolStripSeparator());
+		menu.Items.Add("Exit", null, (_, __) => Dispatcher.BeginInvoke(new Action(Close)));
+
+		_trayIconImage = CreateTrayIcon();
+		_trayIcon = new NotifyIcon
+		{
+			Text = "ChatGPT Desktop",
+			Icon = _trayIconImage,
+			ContextMenuStrip = menu,
+			Visible = false
+		};
+		_trayIcon.DoubleClick += (_, __) => Dispatcher.BeginInvoke(new Action(RestoreFromTray));
+	}
+
+	private static System.Drawing.Icon CreateTrayIcon()
+	{
+		try
+		{
+			if (!string.IsNullOrWhiteSpace(Environment.ProcessPath))
+			{
+				using var extracted = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath);
+				if (extracted != null) return (System.Drawing.Icon)extracted.Clone();
+			}
+		}
+		catch { }
+
+		return (System.Drawing.Icon)System.Drawing.SystemIcons.Application.Clone();
+	}
+
+	private void CloseButton_Click(object sender, RoutedEventArgs e)
+	{
+		Close();
+	}
+
+	private void PinButton_Click(object sender, RoutedEventArgs e)
+	{
+		if (sender is ToggleButton toggle)
+		{
+			Topmost = toggle.IsChecked == true;
+			_windowSettingsSaveTimer.Stop();
+			_windowSettingsSaveTimer.Start();
+		}
+	}
+
+	private async void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+	{
+		if (_appSettings.ClearBrowsingDataOnExit && !_exitPrivacyCleanupFinished)
+		{
+			e.Cancel = true;
+			if (_exitPrivacyCleanupStarted) return;
+
+			_exitPrivacyCleanupStarted = true;
+			Hide();
+			try
+			{
+				if (WebView.CoreWebView2 != null)
+				{
+					await WebView.CoreWebView2.Profile.ClearBrowsingDataAsync(ExitBrowsingDataKinds);
+				}
+			}
+			catch { }
+			finally
+			{
+				_exitPrivacyCleanupFinished = true;
+				Close();
+			}
+			return;
+		}
+
+		_zoomSaveTimer.Stop();
+		_windowSettingsSaveTimer.Stop();
+		SaveZoomFactor();
+		SaveWindowSettings();
+		try { WebView.Dispose(); } catch { }
+		DisposeTrayIcon();
+	}
+
+	private void DisposeTrayIcon()
+	{
+		if (_trayIcon != null)
+		{
+			_trayIcon.Visible = false;
+			_trayIcon.ContextMenuStrip?.Dispose();
+			_trayIcon.Dispose();
+			_trayIcon = null;
+		}
+
+		_trayIconImage?.Dispose();
+		_trayIconImage = null;
+	}
+
+	public void ApplySettings(AppSettings settings)
+	{
+		_appSettings = settings;
+		try
+		{
+			WebView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = settings.DefaultContextMenuEnabled;
+			WebView.CoreWebView2.Settings.IsZoomControlEnabled = settings.KeyboardZoomEnabled;
+			try { WebView.CoreWebView2.Settings.IsPinchZoomEnabled = settings.PinchZoomEnabled; } catch { }
+
+			try { WebView.CoreWebView2.Settings.IsPasswordAutosaveEnabled = settings.EnablePasswordAutosave; } catch { }
+			try
+			{
+				WebView.CoreWebView2.Profile.IsPasswordAutosaveEnabled = settings.EnablePasswordAutosave;
+				WebView.CoreWebView2.Profile.IsGeneralAutofillEnabled = settings.EnableGeneralAutofill;
+			}
+			catch { }
+
+			// UA switch (requires reload to fully take effect)
+			string mobileUa = CreateMobileUserAgent(WebView.CoreWebView2.Environment.BrowserVersionString);
+			WebView.CoreWebView2.Settings.UserAgent = settings.UserAgent == UserAgentMode.Mobile
+				? mobileUa
+				: _desktopUserAgent;
+
+			_customZoomMenuEnabled = settings.CustomZoomMenuEnabled;
+			_zoomStep = settings.ZoomStep;
+			// Don't override current zoom factor when applying settings
+
+			// Window behavior
+			ResizeMode = settings.ResizableWindow ? ResizeMode.CanResize : ResizeMode.NoResize;
+			if (!settings.MinimizeToTray && _isHiddenToTray) RestoreFromTray();
+
+			ApplyTheme(settings.Theme);
+			SetupMinimizeThrottle();
+			_ = MaybeRunPeriodicCleanupAsync();
+
+			// Run at startup: register/unregister in HKCU\Software\Microsoft\Windows\CurrentVersion\Run
+			try
+			{
+				const string runKey = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+				using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(runKey, writable: true);
+				var exePath = Environment.ProcessPath ?? string.Empty;
+				if (settings.RunAtStartup)
+				{
+					if (!string.IsNullOrWhiteSpace(exePath))
+					{
+						key?.SetValue("ChatGPTDesktop", '"' + exePath + '"');
+					}
+				}
+				else
+				{
+					key?.DeleteValue("ChatGPTDesktop", false);
+				}
+			}
+			catch { }
+		}
+		catch { }
+	}
+
+	public bool RestartApplication()
+	{
+		try
+		{
+			if (string.IsNullOrWhiteSpace(Environment.ProcessPath)) return false;
+
+			Process.Start(new ProcessStartInfo(Environment.ProcessPath)
+			{
+				Arguments = $"--wait-for-exit {Environment.ProcessId}",
+				UseShellExecute = true,
+				WorkingDirectory = AppContext.BaseDirectory
+			});
+			global::System.Windows.Application.Current.Shutdown();
+			return true;
+		}
+		catch
+		{
+			System.Windows.MessageBox.Show(
+				this,
+				"ChatGPT Desktop could not restart automatically. Close and reopen the app to apply the hardware acceleration change.",
+				"Restart required",
+				MessageBoxButton.OK,
+				MessageBoxImage.Information);
+			return false;
+		}
+	}
+
+	private void SettingsButton_Click(object sender, RoutedEventArgs e)
+	{
+		ShowSettingsWindow();
+	}
+
+	private void ShowSettingsWindow()
+	{
+		var win = new SettingsWindow(this, _appSettings) { Owner = this };
+		win.ShowDialog();
+	}
+
+	private void MainWindow_SourceInitialized(object? sender, EventArgs e)
+	{
+		NativeWindowStyle.Apply(this);
+		try
+		{
+			var src = (HwndSource?)PresentationSource.FromVisual(this);
+			if (src?.CompositionTarget != null)
+			{
+				src.CompositionTarget.BackgroundColor = System.Windows.Media.Color.FromRgb(0x0F, 0x10, 0x11);
+			}
+		}
+		catch { }
+	}
+}
