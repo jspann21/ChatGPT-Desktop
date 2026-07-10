@@ -347,7 +347,11 @@ public partial class MainWindow : Window
 	{
 		try
 		{
-			_appSettings.ZoomFactor = WebView.ZoomFactor;
+			double zoomFactor = Math.Clamp(WebView.ZoomFactor, 0.5, 3.0);
+			// User-driven WebView2 zoom is page-specific. Applying the same value from the
+			// host promotes it to the default used across navigation as well as restarts.
+			WebView.ZoomFactor = zoomFactor;
+			_appSettings.ZoomFactor = zoomFactor;
 			_appSettings.Save();
 		}
 		catch { }
