@@ -49,6 +49,8 @@ public partial class MainWindow : Window
 	private bool _exitPrivacyCleanupStarted;
 	private bool _exitPrivacyCleanupFinished;
 	private bool _didShowAfterInit = false;
+	private int _startupNavigationRetryCount;
+	private CancellationTokenSource? _startupNavigationRetryCancellation;
 	private readonly Stopwatch _startupStopwatch = new();
 	private readonly System.Windows.Threading.DispatcherTimer _zoomSaveTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
 	private readonly System.Windows.Threading.DispatcherTimer _windowSettingsSaveTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
@@ -273,15 +275,10 @@ public partial class MainWindow : Window
 			? mobileUa
 			: _desktopUserAgent;
 
-		// Reveal only after the document is loaded at least once
-		WebView.CoreWebView2.DOMContentLoaded += (_, __) =>
-		{
-			try { ShowAppAfterInitSafely(); } catch { }
-		};
-		WebView.CoreWebView2.NavigationCompleted += (_, __) =>
-		{
-			try { ShowAppAfterInitSafely(); } catch { }
-		};
+		// A cold launch can occasionally be redirected to the root of an internal
+		// gateway, which returns a terminal 404. Do not reveal that page as a
+		// successful startup; retry from the public entry point instead.
+		WebView.CoreWebView2.NavigationCompleted += CoreWebView2_NavigationCompleted;
 
 		_customZoomMenuEnabled = _appSettings.CustomZoomMenuEnabled;
 		_zoomStep = _appSettings.ZoomStep;
@@ -294,6 +291,17 @@ public partial class MainWindow : Window
 		// real subdomains are allowed in-app; same-window external redirects are blocked.
 		WebView.CoreWebView2.NavigationStarting += (s, e) =>
 		{
+			// The error page's Refresh button reloads its current gateway URL. Turn
+			// that explicit retry into a fresh navigation to chatgpt.com.
+			if (e.NavigationKind == CoreWebView2NavigationKind.Reload &&
+				StartupNavigationRecoveryPolicy.IsTransientGatewayRoot(e.Uri))
+			{
+				e.Cancel = true;
+				ResetStartupNavigationRecovery();
+				_ = Dispatcher.BeginInvoke(new Action(() => NavigateToChatGpt(bypassCache: true)));
+				return;
+			}
+
 			e.Cancel = !WebSecurityPolicy.IsTrustedHttpsUri(e.Uri);
 		};
 
@@ -327,7 +335,7 @@ public partial class MainWindow : Window
 		// Set up zoom factor change handler after initial zoom is set
 		WebView.ZoomFactorChanged += OnZoomFactorChanged;
 		
-		WebView.Source = new Uri(ChatGptUrl);
+		NavigateToChatGpt(bypassCache: false);
 	}
 
 	private static string CreateMobileUserAgent(string browserVersion)
@@ -400,9 +408,61 @@ public partial class MainWindow : Window
 		};
 	}
 
-	private void CoreWebView2_NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
+	private async void CoreWebView2_NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
 	{
-		// No additional page-level CSS injection required at the moment.
+		string? source = WebView.CoreWebView2?.Source;
+		if (StartupNavigationRecoveryPolicy.ShouldAutomaticallyRetry(source, e.HttpStatusCode) &&
+			_startupNavigationRetryCount < StartupNavigationRecoveryPolicy.MaximumAutomaticRetries)
+		{
+			int retryNumber = ++_startupNavigationRetryCount;
+			_startupNavigationRetryCancellation?.Cancel();
+			_startupNavigationRetryCancellation?.Dispose();
+			var cancellation = new CancellationTokenSource();
+			_startupNavigationRetryCancellation = cancellation;
+
+			try
+			{
+				await Task.Delay(StartupNavigationRecoveryPolicy.GetRetryDelay(retryNumber), cancellation.Token);
+				if (!cancellation.IsCancellationRequested && IsLoaded)
+				{
+					NavigateToChatGpt(bypassCache: true);
+				}
+			}
+			catch (OperationCanceledException)
+			{
+				// Superseded by another navigation or window shutdown.
+			}
+			return;
+		}
+
+		ResetStartupNavigationRecovery();
+		try { ShowAppAfterInitSafely(); } catch { }
+	}
+
+	private void NavigateToChatGpt(bool bypassCache)
+	{
+		if (WebView.CoreWebView2 == null) return;
+
+		if (!bypassCache)
+		{
+			WebView.CoreWebView2.Navigate(ChatGptUrl);
+			return;
+		}
+
+		CoreWebView2WebResourceRequest request = WebView.CoreWebView2.Environment.CreateWebResourceRequest(
+			ChatGptUrl,
+			"GET",
+			Stream.Null,
+			"Cache-Control: no-cache\r\nPragma: no-cache");
+		WebView.CoreWebView2.NavigateWithWebResourceRequest(request);
+	}
+
+	private void ResetStartupNavigationRecovery()
+	{
+		_startupNavigationRetryCount = 0;
+		_startupNavigationRetryCancellation?.Cancel();
+		_startupNavigationRetryCancellation?.Dispose();
+		_startupNavigationRetryCancellation = null;
 	}
 
 	private void ApplyTheme(AppTheme theme)
@@ -811,6 +871,8 @@ public partial class MainWindow : Window
 
 	private async void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
 	{
+		ResetStartupNavigationRecovery();
+
 		if (_appSettings.ClearBrowsingDataOnExit && !_exitPrivacyCleanupFinished)
 		{
 			e.Cancel = true;
