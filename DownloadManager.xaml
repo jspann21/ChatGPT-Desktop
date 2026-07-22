@@ -174,7 +174,7 @@
                     </StackPanel>
                     <Border Grid.Column="1" VerticalAlignment="Center" Padding="10,5" Background="#182522" CornerRadius="12">
                         <TextBlock Foreground="#55CBAA" FontSize="11" FontWeight="SemiBold">
-                            <Run Text="{Binding ElementName=DownloadList, Path=Items.Count}"/><Run Text=" items"/>
+                            <Run Text="{Binding ElementName=DownloadList, Path=Items.Count, Mode=OneWay}"/><Run Text=" items"/>
                         </TextBlock>
                     </Border>
                 </Grid>
@@ -214,7 +214,7 @@
                             <Style TargetType="StackPanel">
                                 <Setter Property="Visibility" Value="Collapsed"/>
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding ElementName=DownloadList, Path=Items.Count}" Value="0">
+                                    <DataTrigger Binding="{Binding ElementName=DownloadList, Path=Items.Count, Mode=OneWay}" Value="0">
                                         <Setter Property="Visibility" Value="Visible"/>
                                     </DataTrigger>
                                 </Style.Triggers>
