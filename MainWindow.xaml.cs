@@ -213,7 +213,8 @@ public partial class MainWindow : Window
 
 		var environmentOptions = new CoreWebView2EnvironmentOptions
 		{
-			ExclusiveUserDataFolderAccess = true,
+			// Let separately launched app windows share the browser process and signed-in profile.
+			ExclusiveUserDataFolderAccess = false,
 			AllowSingleSignOnUsingOSPrimaryAccount = false,
 			EnableTrackingPrevention = true
 		};

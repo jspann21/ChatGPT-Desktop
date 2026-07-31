@@ -1,7 +1,6 @@
 ﻿using System.Configuration;
 using System.Diagnostics;
 using System.IO;
-using System.Threading;
 using System.Windows;
 
 namespace ChatGPTDesktop;
@@ -12,7 +11,6 @@ namespace ChatGPTDesktop;
 public partial class App : global::System.Windows.Application
 {
     private const string WaitForExitArgument = "--wait-for-exit";
-    private Mutex? _singleInstanceMutex;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -20,29 +18,12 @@ public partial class App : global::System.Windows.Application
 
         WaitForPreviousInstance(e.Args);
 
-        _singleInstanceMutex = new Mutex(initiallyOwned: true, "Local\\ChatGPTDesktop.WebView2.Profile", out bool createdNew);
-        if (!createdNew)
-        {
-            _singleInstanceMutex.Dispose();
-            _singleInstanceMutex = null;
-            Shutdown();
-            return;
-        }
-
         ShutdownMode = ShutdownMode.OnMainWindowClose;
 
         var windowSettings = WindowSettings.Load();
         var main = new MainWindow(windowSettings);
         MainWindow = main;
         main.Show();
-    }
-
-    protected override void OnExit(ExitEventArgs e)
-    {
-        try { _singleInstanceMutex?.ReleaseMutex(); } catch { }
-        _singleInstanceMutex?.Dispose();
-        _singleInstanceMutex = null;
-        base.OnExit(e);
     }
 
     private static void WaitForPreviousInstance(string[] args)
