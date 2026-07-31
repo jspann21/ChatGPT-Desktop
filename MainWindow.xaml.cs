@@ -1018,6 +1018,7 @@ public partial class MainWindow : Window
 	private void MainWindow_SourceInitialized(object? sender, EventArgs e)
 	{
 		NativeWindowStyle.Apply(this);
+		NativeWindowStyle.EnableAccessibleBottomResize(this);
 		try
 		{
 			var src = (HwndSource?)PresentationSource.FromVisual(this);
