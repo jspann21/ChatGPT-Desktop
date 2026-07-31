@@ -8,7 +8,7 @@ namespace ChatGPTDesktop
 {
     public class WindowSettings
     {
-        private const double MinimumSavedWidth = 412;
+        private const double MinimumSavedWidth = 320;
         private const double MinimumSavedHeight = 300;
         private const long MaximumSettingsFileBytes = 1024 * 1024;
 

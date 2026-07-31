@@ -9,7 +9,7 @@
         mc:Ignorable="d"
         Title="ChatGPT"
         Width="412" Height="915"
-        MinWidth="412" MinHeight="300" MaxHeight="915"
+        MinWidth="320" MinHeight="300"
         ResizeMode="CanResize"
         WindowStyle="None"
         Background="{DynamicResource ColorBgBrush}"

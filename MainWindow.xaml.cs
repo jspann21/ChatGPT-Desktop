@@ -922,6 +922,7 @@ public partial class MainWindow : Window
 	public void ApplySettings(AppSettings settings)
 	{
 		_appSettings = settings;
+		ResizeMode = settings.ResizableWindow ? ResizeMode.CanResize : ResizeMode.NoResize;
 		try
 		{
 			WebView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = settings.DefaultContextMenuEnabled;
@@ -947,7 +948,6 @@ public partial class MainWindow : Window
 			// Don't override current zoom factor when applying settings
 
 			// Window behavior
-			ResizeMode = settings.ResizableWindow ? ResizeMode.CanResize : ResizeMode.NoResize;
 			if (!settings.MinimizeToTray && _isHiddenToTray) RestoreFromTray();
 
 			ApplyTheme(settings.Theme);
