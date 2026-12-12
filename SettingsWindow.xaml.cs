@@ -1,12 +1,12 @@
 using System;
 using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Media;
-using System.Windows.Media.Animation;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
+using CheckBox = System.Windows.Controls.CheckBox;
 using TextBox = System.Windows.Controls.TextBox;
 
 namespace ChatGPTDesktop
@@ -15,38 +15,32 @@ namespace ChatGPTDesktop
     {
         private readonly AppSettings _settings;
         private readonly MainWindow _main;
+        private double _zoom;
+        private bool _clearingData;
         private TextBox? _invalidField;
         private const string StartupKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string StartupValue = "ChatGPTDesktop";
 
+        public string VersionLabel { get; } = $"Version {typeof(App).Assembly.GetName().Version?.ToString(3)}";
+
         public SettingsWindow(MainWindow main, AppSettings settings)
         {
             InitializeComponent();
-            // Compare edits with the values actually shown, even if the Windows
-            // startup entry changed independently of the preferences file.
-            _settings = settings.Copy();
-            _settings.RunAtStartup = IsStartupRegistered(settings.RunAtStartup);
             _main = main;
+            // Snapshot what this window actually shows. Other windows can have a
+            // different zoom, and the Windows startup entry can change independently.
+            _settings = settings with
+            {
+                ZoomFactor = main.PageZoom,
+                RunAtStartup = IsStartupRegistered(settings.RunAtStartup)
+            };
             SourceInitialized += (_, _) => NativeWindowStyle.Apply(this);
             LoadIntoUi();
-        }
-
-        private void SettingsTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (!IsLoaded || e.OriginalSource != SettingsTabs ||
-                SettingsTabs.SelectedContent is not FrameworkElement page) return;
-
-            page.Opacity = 0;
-            page.RenderTransform = new TranslateTransform(0, 8);
-            page.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(160))
-            {
-                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
-            });
-            page.RenderTransform.BeginAnimation(TranslateTransform.YProperty,
-                new DoubleAnimation(0, TimeSpan.FromMilliseconds(190))
-                {
-                    EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
-                });
+            SettingsTabs.AddHandler(CheckBox.CheckedEvent, new RoutedEventHandler(PreferenceChanged));
+            SettingsTabs.AddHandler(CheckBox.UncheckedEvent, new RoutedEventHandler(PreferenceChanged));
+            SettingsTabs.AddHandler(TextBox.TextChangedEvent, new TextChangedEventHandler(PreferenceChanged));
+            UserAgentCombo.SelectionChanged += PreferenceChanged;
+            UpdateSaveState();
         }
 
         private void CloseWindow_Click(object sender, RoutedEventArgs e) => Close();
@@ -59,9 +53,14 @@ namespace ChatGPTDesktop
             DownloadFolderText.Text = _settings.DefaultDownloadFolder;
             AskWhereToSaveCheck.IsChecked = _settings.AskWhereToSaveDownloads;
             OpenFolderWhenDoneCheck.IsChecked = _settings.OpenFolderWhenDone;
+            ResetFolderButton.ToolTip = AppSettings.UserDownloadsFolder;
 
             UserAgentCombo.SelectedIndex = _settings.UserAgent == UserAgentMode.Mobile ? 1 : 0;
             DefaultContextMenuCheck.IsChecked = _settings.DefaultContextMenuEnabled;
+            ZoomMenuCheck.IsChecked = _settings.CustomZoomMenuEnabled;
+            KeyboardZoomCheck.IsChecked = _settings.KeyboardZoomEnabled;
+            PinchZoomCheck.IsChecked = _settings.PinchZoomEnabled;
+            _zoom = _settings.ZoomFactor;
             ResizableWindowCheck.IsChecked = _settings.ResizableWindow;
             MinimizeToTrayCheck.IsChecked = _settings.MinimizeToTray;
             RunAtStartupCheck.IsChecked = _settings.RunAtStartup;
@@ -70,54 +69,112 @@ namespace ChatGPTDesktop
             ReduceActivityWhenMinimizedCheck.IsChecked = _settings.ReduceActivityWhenMinimized;
             CacheCapText.Text = _settings.CacheSizeCapMB.ToString(CultureInfo.CurrentCulture);
             CleanupDaysText.Text = _settings.PeriodicCleanupDays.ToString(CultureInfo.CurrentCulture);
+            CapHint.Text = $"Clear the disk cache if it exceeds this size ({AppSettings.MinCacheSizeMB}–{AppSettings.MaxCacheSizeMB} MB).";
+            DaysHint.Text = $"Check the size every {AppSettings.MinCheckDays}–{AppSettings.MaxCheckDays} days, or on the next launch if overdue.";
+            LastCheck.Text = _settings.LastCleanupUtc is DateTime last && last <= DateTime.UtcNow
+                ? $"Last checked {last.ToLocalTime():g}"
+                : "The first cache check is pending.";
         }
+
+        private AppSettings ReadEdits()
+        {
+            return _settings with
+            {
+                EnablePasswordAutosave = PasswordAutosaveCheck.IsChecked == true,
+                EnableGeneralAutofill = GeneralAutofillCheck.IsChecked == true,
+                ClearBrowsingDataOnExit = ClearBrowsingDataOnExitCheck.IsChecked == true,
+                DefaultDownloadFolder = DownloadFolderText.Text.Trim(),
+                AskWhereToSaveDownloads = AskWhereToSaveCheck.IsChecked == true,
+                OpenFolderWhenDone = OpenFolderWhenDoneCheck.IsChecked == true,
+                UserAgent = UserAgentCombo.SelectedIndex == 1 ? UserAgentMode.Mobile : UserAgentMode.Desktop,
+                DefaultContextMenuEnabled = DefaultContextMenuCheck.IsChecked == true,
+                CustomZoomMenuEnabled = ZoomMenuCheck.IsChecked == true,
+                KeyboardZoomEnabled = KeyboardZoomCheck.IsChecked == true,
+                PinchZoomEnabled = PinchZoomCheck.IsChecked == true,
+                ZoomFactor = _zoom,
+                ResizableWindow = ResizableWindowCheck.IsChecked == true,
+                MinimizeToTray = MinimizeToTrayCheck.IsChecked == true,
+                RunAtStartup = RunAtStartupCheck.IsChecked == true,
+                HardwareAccelerationEnabled = HardwareAccelerationCheck.IsChecked == true,
+                ReduceActivityWhenMinimized = ReduceActivityWhenMinimizedCheck.IsChecked == true,
+                CacheSizeCapMB = int.TryParse(CacheCapText.Text, out int cap) ? cap : 0,
+                PeriodicCleanupDays = int.TryParse(CleanupDaysText.Text, out int days) ? days : 0
+            };
+        }
+
+        private void PreferenceChanged(object sender, RoutedEventArgs e)
+        {
+            if (e.OriginalSource is not (CheckBox or TextBox) && sender != UserAgentCombo) return;
+            if (e.OriginalSource == _invalidField) ClearInputError();
+            UpdateSaveState();
+        }
+
+        private void UpdateSaveState()
+        {
+            var edited = ReadEdits();
+            ZoomValue.Content = $"{_zoom * 100:0.#}%";
+            AutomationProperties.SetName(ZoomValue, $"Page zoom {ZoomValue.Content}. Reset to 100%.");
+            ZoomInButton.IsEnabled = AppSettings.ClampZoom(_zoom + _settings.ZoomStep) > _zoom;
+            ZoomOutButton.IsEnabled = AppSettings.ClampZoom(_zoom - _settings.ZoomStep) < _zoom;
+            ResetFolderButton.IsEnabled = !string.Equals(edited.DefaultDownloadFolder, AppSettings.UserDownloadsFolder,
+                StringComparison.OrdinalIgnoreCase);
+            FolderHint.Text = edited.AskWhereToSaveDownloads
+                ? "Save As starts here when the folder is available."
+                : "Automatic downloads go here. The app can create a missing folder.";
+
+            SaveButton.IsEnabled = !_clearingData && edited != _settings;
+            if (_clearingData || _invalidField != null) return;
+            string hint = edited == _settings ? "No unsaved changes" :
+                edited.HardwareAccelerationEnabled != _settings.HardwareAccelerationEnabled ? "Restart all windows to apply hardware changes." :
+                edited.UserAgent != _settings.UserAgent || edited.KeyboardZoomEnabled != _settings.KeyboardZoomEnabled ||
+                edited.PinchZoomEnabled != _settings.PinchZoomEnabled ? "Some changes take effect on the next page load." :
+                "Unsaved changes";
+            ShowSaveHint(hint);
+        }
+
+        private void ChangeZoom(double value)
+        {
+            _zoom = AppSettings.ClampZoom(Math.Round(value, 10));
+            UpdateSaveState();
+        }
+
+        private void ZoomOut_Click(object sender, RoutedEventArgs e) => ChangeZoom(_zoom - _settings.ZoomStep);
+        private void ZoomIn_Click(object sender, RoutedEventArgs e) => ChangeZoom(_zoom + _settings.ZoomStep);
+        private void ResetZoom_Click(object sender, RoutedEventArgs e) => ChangeZoom(1);
+        private void ResetFolder_Click(object sender, RoutedEventArgs e) => DownloadFolderText.Text = AppSettings.UserDownloadsFolder;
 
         private void Save_Click(object sender, RoutedEventArgs e)
         {
-            string? folder = AppSettings.NormalizeDownloadFolder(DownloadFolderText.Text);
+            if (_clearingData) return;
+            // A failed write must not change the running app or a later automatic save.
+            var edited = ReadEdits();
+            string? folder = AppSettings.NormalizeDownloadFolder(edited.DefaultDownloadFolder);
             if (folder == null)
             {
                 ShowInputError(DownloadsTab, DownloadFolderText, "Enter a full folder path or choose Browse.");
                 return;
             }
-            if (DownloadDestination.HasFileInFolderPath(folder))
+            if (edited.DefaultDownloadFolder != _settings.DefaultDownloadFolder && DownloadDestination.HasFileInFolderPath(folder))
             {
                 ShowInputError(DownloadsTab, DownloadFolderText, "Part of this path is a file. Choose a different folder.");
                 return;
             }
-            if (!int.TryParse(CacheCapText.Text, out int cap) || cap is < 64 or > 4096)
-            {
-                ShowInputError(StorageTab, CacheCapText, "Enter a cache limit from 64 to 4096 MB.");
-                return;
-            }
-            if (!int.TryParse(CleanupDaysText.Text, out int days) || days is < 1 or > 180)
-            {
-                ShowInputError(StorageTab, CleanupDaysText, "Enter a cleanup interval from 1 to 180 days.");
-                return;
-            }
-
-            // A failed write must not change the running app or a later automatic save.
-            var edited = _settings.Copy();
-            edited.EnablePasswordAutosave = PasswordAutosaveCheck.IsChecked == true;
-            edited.EnableGeneralAutofill = GeneralAutofillCheck.IsChecked == true;
-            edited.ClearBrowsingDataOnExit = ClearBrowsingDataOnExitCheck.IsChecked == true;
             edited.DefaultDownloadFolder = folder;
-            edited.AskWhereToSaveDownloads = AskWhereToSaveCheck.IsChecked == true;
-            edited.OpenFolderWhenDone = OpenFolderWhenDoneCheck.IsChecked == true;
-            edited.UserAgent = UserAgentCombo.SelectedIndex == 1 ? UserAgentMode.Mobile : UserAgentMode.Desktop;
-            edited.DefaultContextMenuEnabled = DefaultContextMenuCheck.IsChecked == true;
-            edited.ResizableWindow = ResizableWindowCheck.IsChecked == true;
-            edited.MinimizeToTray = MinimizeToTrayCheck.IsChecked == true;
-            edited.RunAtStartup = RunAtStartupCheck.IsChecked == true;
-            edited.HardwareAccelerationEnabled = HardwareAccelerationCheck.IsChecked == true;
-            edited.ReduceActivityWhenMinimized = ReduceActivityWhenMinimizedCheck.IsChecked == true;
-            edited.CacheSizeCapMB = cap;
-            edited.PeriodicCleanupDays = days;
+            if (edited.CacheSizeCapMB is < AppSettings.MinCacheSizeMB or > AppSettings.MaxCacheSizeMB)
+            {
+                ShowInputError(StorageTab, CacheCapText, $"Enter a whole number from {AppSettings.MinCacheSizeMB} to {AppSettings.MaxCacheSizeMB} MB.");
+                return;
+            }
+            if (edited.PeriodicCleanupDays is < AppSettings.MinCheckDays or > AppSettings.MaxCheckDays)
+            {
+                ShowInputError(StorageTab, CleanupDaysText, $"Enter a whole number from {AppSettings.MinCheckDays} to {AppSettings.MaxCheckDays} days.");
+                return;
+            }
 
             var saved = AppSettings.Update(current => edited.ApplyEditsTo(current, _settings));
             if (saved == null)
             {
-                ShowSaveHint("Settings could not be saved. Check access to your Local AppData folder.");
+                ShowSaveHint("Could not save changes. Check access to your Local AppData folder.", error: true);
                 return;
             }
 
@@ -131,8 +188,8 @@ namespace ChatGPTDesktop
                     "Launch at sign-in", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
 
-            bool presentationChanged = false;
-            try { presentationChanged = _main.ApplySettings(saved); }
+            bool reloadNeeded = false;
+            try { reloadNeeded = _main.ApplySettings(saved, edited.ZoomFactor != _settings.ZoomFactor); }
             catch
             {
                 System.Windows.MessageBox.Show(this,
@@ -145,10 +202,11 @@ namespace ChatGPTDesktop
             {
                 var restart = System.Windows.MessageBox.Show(
                     this,
-                    "Hardware acceleration changes after all ChatGPT Desktop windows close. Close any other windows first. Restart this window now?",
+                    "Close other ChatGPT Desktop windows first to apply the hardware change. Restart this window now? Unsent text may be lost.",
                     "Restart required",
                     MessageBoxButton.YesNo,
-                    MessageBoxImage.Information);
+                    MessageBoxImage.Information,
+                    MessageBoxResult.No);
 
                 if (restart == MessageBoxResult.Yes)
                 {
@@ -158,15 +216,15 @@ namespace ChatGPTDesktop
                 }
             }
 
-            if (presentationChanged && System.Windows.MessageBox.Show(this,
-                "Reload this page to apply the new presentation mode? Unsent text may be lost. You can also wait until the next page load.",
-                "Presentation mode", MessageBoxButton.YesNo, MessageBoxImage.Question,
+            if (reloadNeeded && System.Windows.MessageBox.Show(this,
+                "Reload to apply the new page settings now? Unsent text may be lost. Choose No to wait for the next page load.",
+                "Page and zoom", MessageBoxButton.YesNo, MessageBoxImage.Question,
                 MessageBoxResult.No) == MessageBoxResult.Yes)
             {
                 try { _main.WebView.Reload(); }
                 catch
                 {
-                    System.Windows.MessageBox.Show(this, "Reopen the app to apply the new presentation mode.",
+                    System.Windows.MessageBox.Show(this, "Reopen the app to apply the new page settings.",
                         "Reload unavailable", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
             }
@@ -179,7 +237,10 @@ namespace ChatGPTDesktop
             try
             {
                 using var key = Registry.CurrentUser.OpenSubKey(StartupKey);
-                return key?.GetValue(StartupValue) is string command && !string.IsNullOrWhiteSpace(command);
+                if (key?.GetValue(StartupValue) is not string command) return false;
+                string path = command.Trim().Trim('"');
+                return !string.IsNullOrWhiteSpace(Environment.ProcessPath) &&
+                    string.Equals(path, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase);
             }
             catch { return fallback; }
         }
@@ -204,47 +265,55 @@ namespace ChatGPTDesktop
             catch { return false; }
         }
 
+        private TextBlock ProblemFor(TextBox field) =>
+            field == DownloadFolderText ? FolderProblem : field == CacheCapText ? CapProblem : DaysProblem;
+
         private void ShowInputError(TabItem page, TextBox field, string message)
         {
+            ClearInputError();
             page.IsSelected = true;
-            ShowSaveHint(message, field);
+            _invalidField = field;
+            field.Tag = "Invalid";
+            AutomationProperties.SetHelpText(field, message);
+            ProblemFor(field).Text = message;
+            ShowSaveHint("Check the highlighted setting.", error: true);
             field.Focus();
             field.SelectAll();
             field.BringIntoView();
         }
 
-        private void ShowSaveHint(string message, TextBox? invalidField = null)
+        private void ClearInputError()
         {
-            // An edit must not dismiss a newer message such as a pending cache clear.
-            if (_invalidField != null)
-            {
-                _invalidField.TextChanged -= InvalidField_Edited;
-                _invalidField.ClearValue(AutomationProperties.HelpTextProperty);
-            }
-            _invalidField = invalidField;
-            if (invalidField != null)
-            {
-                AutomationProperties.SetHelpText(invalidField, message);
-                invalidField.TextChanged += InvalidField_Edited;
-            }
-            SaveHint.Text = message;
+            if (_invalidField == null) return;
+            ProblemFor(_invalidField).Text = string.Empty;
+            _invalidField.ClearValue(TagProperty);
+            _invalidField.ClearValue(AutomationProperties.HelpTextProperty);
+            _invalidField = null;
         }
 
-        private void InvalidField_Edited(object sender, TextChangedEventArgs e) =>
-            ShowSaveHint("Save changes to apply your edits.");
+        private void ShowSaveHint(string message, bool error = false)
+        {
+            SaveHint.SetResourceReference(ForegroundProperty, error ? "DialogWarning" : "DialogMuted");
+            SaveHint.Text = message;
+        }
 
         private void BrowseDownloadFolder_Click(object sender, RoutedEventArgs e)
         {
             try
             {
-                using var dlg = new System.Windows.Forms.FolderBrowserDialog();
-                dlg.SelectedPath = DownloadFolderText.Text;
-                if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+                string? folder = AppSettings.NormalizeDownloadFolder(DownloadFolderText.Text);
+                var dialog = new OpenFolderDialog
                 {
-                    DownloadFolderText.Text = dlg.SelectedPath;
-                }
+                    Title = "Choose a download folder",
+                    InitialDirectory = Directory.Exists(folder) ? folder : AppSettings.UserDownloadsFolder
+                };
+                if (dialog.ShowDialog(this) == true)
+                    DownloadFolderText.Text = dialog.FolderName;
             }
-            catch { }
+            catch
+            {
+                ShowInputError(DownloadsTab, DownloadFolderText, "Could not open the folder picker. Enter a full path here.");
+            }
         }
 
         private async void ClearCacheNow_Click(object sender, RoutedEventArgs e) =>
@@ -270,22 +339,26 @@ namespace ChatGPTDesktop
 
         private async Task ClearDataAsync(bool allData)
         {
+            if (_clearingData) return;
+            _clearingData = true;
             SaveButton.IsEnabled = ClearCacheButton.IsEnabled = ClearAllDataButton.IsEnabled = false;
             try
             {
-                ShowSaveHint(allData ? "Clearing all browsing data…" : "Clearing temporary browser data…");
+                ShowSaveHint(allData ? "Clearing all browsing data…" : "Clearing cached files…");
                 await _main.ClearBrowsingDataAsync(allData
                     ? CoreWebView2BrowsingDataKinds.AllProfile
                     : CoreWebView2BrowsingDataKinds.DiskCache | CoreWebView2BrowsingDataKinds.CacheStorage);
-                ShowSaveHint(allData ? "All browsing data cleared." : "Cache cleared.");
+                ShowSaveHint(allData ? "Browsing data cleared." : "Cache cleared.");
             }
             catch
             {
-                ShowSaveHint(allData ? "Could not finish clearing browsing data." : "Could not clear the cache.");
+                ShowSaveHint(allData ? "Could not finish clearing browsing data." : "Could not clear the cache.", error: true);
             }
             finally
             {
-                SaveButton.IsEnabled = ClearCacheButton.IsEnabled = ClearAllDataButton.IsEnabled = true;
+                _clearingData = false;
+                ClearCacheButton.IsEnabled = ClearAllDataButton.IsEnabled = true;
+                SaveButton.IsEnabled = ReadEdits() != _settings;
             }
         }
     }

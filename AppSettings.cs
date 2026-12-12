@@ -18,9 +18,11 @@ namespace ChatGPTDesktop
         Mobile
     }
 
-    public class AppSettings
+    public sealed record AppSettings
     {
         internal const int CurrentSettingsVersion = 2;
+        internal const int MinCacheSizeMB = 64, MaxCacheSizeMB = 4096;
+        internal const int MinCheckDays = 1, MaxCheckDays = 180;
 
         public int SettingsVersion { get; set; } = CurrentSettingsVersion;
         public bool EnablePasswordAutosave { get; set; }
@@ -31,6 +33,7 @@ namespace ChatGPTDesktop
         public string DefaultDownloadFolder { get; set; } = UserDownloadsFolder;
         public bool OpenFolderWhenDone { get; set; }
 
+        // Retain the legacy appearance fields when reading and rewriting older settings.
         public AppTheme Theme { get; set; } = AppTheme.Dark;
         public string? AccentColorHex { get; set; }
         public bool CompactDensity { get; set; }
@@ -66,8 +69,6 @@ namespace ChatGPTDesktop
 
         internal static AppSettings LoadOrDefault(AppSettings fallback) =>
             LoadFromFile(SettingsFilePath, secureDirectory: true, fallback);
-
-        internal AppSettings Copy() => (AppSettings)MemberwiseClone();
 
         internal static AppSettings LoadFromFile(string settingsFilePath) =>
             LoadFromFile(settingsFilePath, secureDirectory: false);
@@ -154,7 +155,11 @@ namespace ChatGPTDesktop
             if (AskWhereToSaveDownloads != original.AskWhereToSaveDownloads) current.AskWhereToSaveDownloads = AskWhereToSaveDownloads;
             if (OpenFolderWhenDone != original.OpenFolderWhenDone) current.OpenFolderWhenDone = OpenFolderWhenDone;
             if (UserAgent != original.UserAgent) current.UserAgent = UserAgent;
+            if (ZoomFactor != original.ZoomFactor) current.ZoomFactor = ZoomFactor;
+            if (KeyboardZoomEnabled != original.KeyboardZoomEnabled) current.KeyboardZoomEnabled = KeyboardZoomEnabled;
+            if (PinchZoomEnabled != original.PinchZoomEnabled) current.PinchZoomEnabled = PinchZoomEnabled;
             if (DefaultContextMenuEnabled != original.DefaultContextMenuEnabled) current.DefaultContextMenuEnabled = DefaultContextMenuEnabled;
+            if (CustomZoomMenuEnabled != original.CustomZoomMenuEnabled) current.CustomZoomMenuEnabled = CustomZoomMenuEnabled;
             if (ResizableWindow != original.ResizableWindow) current.ResizableWindow = ResizableWindow;
             if (MinimizeToTray != original.MinimizeToTray) current.MinimizeToTray = MinimizeToTray;
             if (RunAtStartup != original.RunAtStartup) current.RunAtStartup = RunAtStartup;
@@ -191,8 +196,22 @@ namespace ChatGPTDesktop
         internal static double ClampZoom(double value) =>
             double.IsFinite(value) ? Math.Clamp(value, 0.5, 3.0) : 1.0;
 
-        private static string UserDownloadsFolder =>
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+        internal static string UserDownloadsFolder { get; } = FindDownloadsFolder();
+
+        private static string FindDownloadsFolder()
+        {
+            // Windows lets users move Downloads to a different folder or drive.
+            try
+            {
+                if (NormalizeDownloadFolder(Windows.Storage.UserDataPaths.GetDefault().Downloads) is string folder)
+                    return folder;
+            }
+            catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                // The shell can be unavailable during sign-in.
+            }
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+        }
 
         internal static string? NormalizeDownloadFolder(string? input)
         {
@@ -233,8 +252,9 @@ namespace ChatGPTDesktop
             }
 
             SettingsVersion = CurrentSettingsVersion;
-            CacheSizeCapMB = Math.Clamp(CacheSizeCapMB, 64, 4096);
-            PeriodicCleanupDays = Math.Clamp(PeriodicCleanupDays, 1, 180);
+            if (!Enum.IsDefined(UserAgent)) UserAgent = UserAgentMode.Desktop;
+            CacheSizeCapMB = Math.Clamp(CacheSizeCapMB, MinCacheSizeMB, MaxCacheSizeMB);
+            PeriodicCleanupDays = Math.Clamp(PeriodicCleanupDays, MinCheckDays, MaxCheckDays);
             ZoomFactor = ClampZoom(ZoomFactor);
             ZoomStep = double.IsFinite(ZoomStep) ? Math.Clamp(ZoomStep, 0.05, 0.5) : 0.1;
 

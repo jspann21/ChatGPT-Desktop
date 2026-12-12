@@ -1055,18 +1055,28 @@ public partial class MainWindow : Window
 		}
 	}
 
-	internal bool ApplySettings(AppSettings settings)
+	internal double PageZoom => WebView.CoreWebView2 == null ? _appSettings.ZoomFactor : AppSettings.ClampZoom(WebView.ZoomFactor);
+
+	internal bool ApplySettings(AppSettings settings, bool zoomEdited)
 	{
 		bool presentationChanged = settings.UserAgent != _appSettings.UserAgent;
+		bool zoomControlsChanged = settings.KeyboardZoomEnabled != _appSettings.KeyboardZoomEnabled ||
+			settings.PinchZoomEnabled != _appSettings.PinchZoomEnabled;
 		_appSettings = settings;
 		ApplyResizeMode();
 		if (!settings.MinimizeToTray && _isHiddenToTray) RestoreFromTray();
 
 		if (WebView.CoreWebView2 == null) return false;
+		if (zoomEdited)
+		{
+			_zoomSaveTimer.Stop();
+			_zoomSavePending = false;
+			WebView.ZoomFactor = settings.ZoomFactor;
+		}
 		_ = UpdateBrowserActivityAsync();
 		_ = MaybeRunPeriodicCleanupAsync();
 		ApplyBrowserPreferences(presentationChanged);
-		return presentationChanged;
+		return presentationChanged || zoomControlsChanged;
 	}
 
 	public void RestartApplication()

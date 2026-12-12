@@ -35,6 +35,13 @@ namespace ChatGPTDesktop
 
         private void CloseWindow_Click(object sender, RoutedEventArgs e) => Close();
 
+        private void DownloadRow_Focused(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e)
+        {
+            // A button can be visible while the filename or the destination is still clipped.
+            if (sender is FrameworkElement row && row.ActualHeight <= DownloadList.ActualHeight)
+                row.BringIntoView();
+        }
+
         protected override void OnKeyDown(System.Windows.Input.KeyEventArgs e)
         {
             base.OnKeyDown(e);

@@ -109,6 +109,58 @@
             </Style.Triggers>
         </Style>
 
+        <Style x:Key="DialogScrollBar" TargetType="ScrollBar">
+            <Style.Triggers>
+                <Trigger Property="Orientation" Value="Vertical">
+                    <Setter Property="Width" Value="14"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ScrollBar">
+                                <Grid Background="Transparent">
+                                    <Grid.Resources>
+                                        <Style TargetType="RepeatButton">
+                                            <Setter Property="Focusable" Value="False"/>
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="RepeatButton">
+                                                        <Border Background="Transparent"/>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </Grid.Resources>
+                                    <Track x:Name="PART_Track" IsDirectionReversed="True">
+                                        <Track.DecreaseRepeatButton>
+                                            <RepeatButton Command="ScrollBar.PageUpCommand" AutomationProperties.Name="Page up"/>
+                                        </Track.DecreaseRepeatButton>
+                                        <Track.Thumb>
+                                            <Thumb MinHeight="24">
+                                                <Thumb.Template>
+                                                    <ControlTemplate TargetType="Thumb">
+                                                        <Grid Background="Transparent">
+                                                            <Border x:Name="Handle" Margin="4,1" Background="#626D70" CornerRadius="3"/>
+                                                        </Grid>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="Handle" Property="Background" Value="#909A9D"/>
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Thumb.Template>
+                                            </Thumb>
+                                        </Track.Thumb>
+                                        <Track.IncreaseRepeatButton>
+                                            <RepeatButton Command="ScrollBar.PageDownCommand" AutomationProperties.Name="Page down"/>
+                                        </Track.IncreaseRepeatButton>
+                                    </Track>
+                                </Grid>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
         <!-- Transparent grips leave the content full size. Corners take priority over edges. -->
         <Style x:Key="WindowResizeFrame" TargetType="Control">
             <Setter Property="Focusable" Value="False"/>
@@ -159,15 +211,15 @@
         <ControlTemplate x:Key="ComboBoxToggleButton" TargetType="ToggleButton">
             <Border x:Name="Border" 
                     CornerRadius="6" 
-                    Background="{DynamicResource ColorPanelBrush}" 
-                    BorderBrush="{DynamicResource ColorBorderBrush}" 
+                    Background="#0E1112"
+                    BorderBrush="#41494B"
                     BorderThickness="1">
                 <Grid>
                     <Path x:Name="Arrow"
                         Data="M 0 0 L 4 4 L 8 0 Z"
-                        Fill="{DynamicResource ColorTextDimBrush}"
+                        Fill="{StaticResource DialogMuted}"
                         HorizontalAlignment="Right"
-                        Margin="0,0,8,0"
+                        Margin="0,0,12,0"
                         VerticalAlignment="Center"/>
                 </Grid>
             </Border>
@@ -205,7 +257,7 @@
                                 IsHitTestVisible="False"
                                 Content="{TemplateBinding SelectionBoxItem}"
                                 ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
-                                Margin="8,6,28,6"
+                                Margin="11,6,28,6"
                                 VerticalAlignment="Center"
                                 HorizontalAlignment="Left" />
                             <Popup
@@ -218,8 +270,10 @@
                                 <Border 
                                     x:Name="DropDownBorder"
                                     Background="{DynamicResource ColorPanelAltBrush}"
-                                    BorderBrush="{DynamicResource ColorBorderBrush}"
+                                    BorderBrush="#41494B"
                                     BorderThickness="1"
+                                    Padding="3"
+                                    Margin="0,3,0,0"
                                     CornerRadius="6"
                                     Width="{Binding Path=ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
                                     <ScrollViewer>
@@ -240,16 +294,16 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ComboBoxItem">
-                        <Border x:Name="Root" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Root" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="4">
                             <ContentPresenter/>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Root" Property="Background" Value="#2A2D33"/>
-                            </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource ColorAccentBrush}"/>
-                                <Setter Property="Foreground" Value="White"/>
+                                <Setter Property="Foreground" Value="{StaticResource DialogAccent}"/>
+                            </Trigger>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="#264A40"/>
+                                <Setter Property="Foreground" Value="#EBFFF9"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

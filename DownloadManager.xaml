@@ -13,6 +13,7 @@
 
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="VisibleWhen"/>
+        <Style TargetType="ScrollBar" BasedOn="{StaticResource DialogScrollBar}"/>
         <Style x:Key="TransferProgress" TargetType="ProgressBar">
             <Setter Property="Height" Value="4"/>
             <Setter Property="Maximum" Value="1"/>
@@ -57,6 +58,7 @@
             </Style.Triggers>
         </Style>
         <Style TargetType="ListBoxItem">
+            <EventSetter Event="GotKeyboardFocus" Handler="DownloadRow_Focused"/>
             <Setter Property="AutomationProperties.Name" Value="{Binding FileName}"/>
             <Setter Property="AutomationProperties.HelpText" Value="{Binding AccessibleStatus}"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
