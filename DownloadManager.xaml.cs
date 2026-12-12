@@ -145,6 +145,11 @@ namespace ChatGPTDesktop
                 progressTimer.Tick += OnStateChanged;
                 op.BytesReceivedChanged += OnBytesReceived;
                 op.StateChanged += OnStateChanged;
+                // File actions use the destination path. Once it is reused (for example
+                // after moving the first file), the old row would open the new transfer.
+                var previous = _items.FirstOrDefault(row => row.CanOpen &&
+                    string.Equals(row.FilePath, item.FilePath, StringComparison.OrdinalIgnoreCase));
+                if (previous != null) _items.Remove(previous);
                 _items.Insert(0, item);
                 OnStateChanged(null, EventArgs.Empty);
                 UpdateSummary();
@@ -172,6 +177,8 @@ namespace ChatGPTDesktop
             {
                 return;
             }
+            // A new transfer can take this path while the confirmation dialog is open.
+            if (!_items.Contains(item)) return;
             try { using var process = Process.Start(new ProcessStartInfo(item.FilePath) { UseShellExecute = true }); }
             catch { ActionDialog.Inform(this, "Open download", "Windows could not open this file."); }
         }
