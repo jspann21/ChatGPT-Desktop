@@ -12,7 +12,7 @@
 - Keyboard zoom works with Ctrl+Plus, Ctrl+Minus, and Ctrl+0. Restoring a minimized window resumes browser activity.
 - The right-click menu turns on or off as soon as you save the preference, without reloading the page.
 - Window controls stay available during startup. A delayed retry can no longer interrupt a newer page load.
-- The app recovers off-screen title bars and fits dialogs to smaller displays. Settings controls have screen reader labels and icons have a Windows 10 fallback.
+- The app brings clipped windows back into view after display changes and fits dialogs to smaller screens. Settings controls have screen reader labels and icons have a Windows 10 fallback.
 - Periodic cache checks measure the browser's disk cache and retry after failures.
 - Locked restores use the SDK recorded in `global.json`. The Windows file version now follows the release version.
 

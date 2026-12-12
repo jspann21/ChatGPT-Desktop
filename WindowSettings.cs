@@ -42,7 +42,7 @@ namespace ChatGPTDesktop
                     
                     if (settings != null && HasValidMetrics(settings))
                     {
-                        if (!HasReachableTitleBar(settings)) settings.CenterInWorkArea(SystemParameters.WorkArea);
+                        settings.FitSavedBounds();
                         return settings;
                     }
                 }
@@ -59,7 +59,8 @@ namespace ChatGPTDesktop
         {
             try
             {
-                if (!HasValidMetrics(settings) || !HasReachableTitleBar(settings)) return;
+                if (!HasValidMetrics(settings) ||
+                    !Screen.AllScreens.Any(screen => settings.HasReachableTitleBar(GetWorkArea(screen)))) return;
 
                 LocalDataSecurity.EnsurePrivateDirectory(SettingsDirectoryPath);
 
@@ -82,16 +83,49 @@ namespace ChatGPTDesktop
             IsValidSize(settings.Width, settings.Height) &&
             settings.WindowState is WindowState.Normal or WindowState.Maximized;
 
-        private static bool HasReachableTitleBar(WindowSettings settings)
+        private bool HasReachableTitleBar(Rect area)
         {
             // The virtual desktop can include gaps between displays. Require a draggable
             // part of the caption on one real monitor, excluding the buttons on the right.
-            var caption = new Rect(settings.Left, settings.Top, settings.Width - CaptionButtonsWidth, TitleBarHeight);
-            return Screen.AllScreens.Any(screen =>
+            var caption = new Rect(Left, Top, Width - CaptionButtonsWidth, TitleBarHeight);
+            Rect visible = Rect.Intersect(area, caption);
+            return visible.Width >= 32 && visible.Height >= 20;
+        }
+
+        private void FitSavedBounds()
+        {
+            // A visible title bar alone doesn't keep the composer reachable after
+            // a display change, particularly when resizing has been turned off.
+            var bounds = new Rect(Left, Top, Width, Height);
+            Rect target = Rect.Empty;
+            double largestOverlap = 0;
+            double totalVisible = 0;
+            foreach (var screen in Screen.AllScreens)
             {
-                Rect visible = Rect.Intersect(GetWorkArea(screen), caption);
-                return visible.Width >= 32 && visible.Height >= 20;
-            });
+                Rect area = GetWorkArea(screen);
+                Rect overlap = Rect.Intersect(bounds, area);
+                if (overlap.IsEmpty) continue;
+                double visible = overlap.Width * overlap.Height;
+                totalVisible += visible;
+                if (visible > largestOverlap && HasReachableTitleBar(area))
+                {
+                    target = area;
+                    largestOverlap = visible;
+                }
+            }
+
+            if (target.IsEmpty)
+            {
+                CenterInWorkArea(SystemParameters.WorkArea);
+                return;
+            }
+            // Keep deliberate spans across monitors. Allow for DPI rounding.
+            if (totalVisible + 1 >= Width * Height) return;
+
+            Width = Math.Min(Width, target.Width);
+            Height = Math.Min(Height, target.Height);
+            Left = target.Left + Math.Clamp(Left - target.Left, 0, target.Width - Width);
+            Top = target.Top + Math.Clamp(Top - target.Top, 0, target.Height - Height);
         }
 
         internal static void FitToWorkArea(Window window)
