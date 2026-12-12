@@ -176,7 +176,16 @@
                     </StackPanel>
                     <Border Grid.Column="1" VerticalAlignment="Center" Padding="10,5" Background="#182522" CornerRadius="12">
                         <TextBlock Foreground="#55CBAA" FontSize="11" FontWeight="SemiBold">
-                            <Run Text="{Binding ElementName=DownloadList, Path=Items.Count, Mode=OneWay}"/><Run Text=" items"/>
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Text" Value="{Binding ElementName=DownloadList, Path=Items.Count, StringFormat={}{0} items}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ElementName=DownloadList, Path=Items.Count}" Value="1">
+                                            <Setter Property="Text" Value="1 item"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
                         </TextBlock>
                     </Border>
                 </Grid>
