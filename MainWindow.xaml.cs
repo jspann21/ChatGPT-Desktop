@@ -264,8 +264,9 @@ public partial class MainWindow : Window
 		WebView.CoreWebView2.Settings.AreHostObjectsAllowed = false;
 		WebView.CoreWebView2.Settings.IsWebMessageEnabled = false;
 
-		// HTTPS pages must not pull passive mixed content over plaintext HTTP.
-		WebView.CoreWebView2.AddWebResourceRequestedFilter("http://*", CoreWebView2WebResourceContext.All);
+		// Include iframe and worker requests as well as the top-level document.
+		WebView.CoreWebView2.AddWebResourceRequestedFilter("http://*",
+			CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
 		WebView.CoreWebView2.WebResourceRequested += (_, e) =>
 		{
 			e.Response = env.CreateWebResourceResponse(
