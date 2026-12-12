@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Saving preferences in one window preserves unrelated changes from other windows. Failed saves leave the running settings intact.
+- Closing or restarting waits for pending browser data removal. Clearing all data reloads the current page and removes finished entries from its download list.
+- Automatic downloads avoid names already in use by another window. Invalid saved folders trigger a prompt, and long filenames retain complete Unicode characters.
+- The Downloads button reopens paused transfers. Actions follow the selected transfer's state.
+- Keyboard zoom works with Ctrl+Plus, Ctrl+Minus, and Ctrl+0. Restoring a minimized window resumes browser activity.
+- Window controls stay available during startup. A delayed retry can no longer interrupt a newer page load.
+- The app recovers off-screen title bars and fits dialogs to smaller displays. Settings controls have screen reader labels and icons have a Windows 10 fallback.
+- Periodic cache checks measure the browser's disk cache and retry after failures.
+- Locked restores use the SDK recorded in `global.json`. The Windows file version now follows the release version.
+
 ## [1.0.1] - 2026-07-22
 
 ### Changed

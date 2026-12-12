@@ -66,7 +66,9 @@ No desktop client can be made impossible to hack. These controls substantially r
 - screen capture, keylogging, memory inspection, or physical access to an unlocked device;
 - account takeover through phishing, password reuse, stolen recovery channels, or missing MFA.
 
-For releases, Authenticode-sign the executable and installer with a protected organization certificate, publish SHA-256 hashes over an authenticated channel, keep WebView2 Evergreen updates enabled, and establish a signed update mechanism. Signing requires release credentials and infrastructure and therefore cannot be safely embedded in this public source tree. `scripts\Sign-Release.ps1` signs and timestamps with a supplied certificate thumbprint; `scripts\Verify-Release.ps1` fails the release if the signature is not valid and emits its SHA-256 hash.
+The [release workflow](.github/workflows/release.yml) publishes an executable and its SHA-256 checksum for tagged builds. It does not sign the executable. You can [check the file's contents](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/get-filehash) against the checksum. Publisher identity requires a separate check.
+
+For an [Authenticode-signed release](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/authenticode), use a protected code-signing certificate. `scripts\Sign-Release.ps1` signs and timestamps the executable with a supplied certificate thumbprint. `scripts\Verify-Release.ps1` rejects an invalid signature and reports the signer and SHA-256 hash. Generate the published checksum after signing.
 
 ## Verification
 
@@ -76,5 +78,5 @@ Install the exact SDK listed in `global.json`. Restoring the test project also r
 dotnet restore tests\ChatGPTDesktop.SecurityTests\ChatGPTDesktop.SecurityTests.csproj --locked-mode
 dotnet build ChatGPTDesktop.csproj -c Release --no-restore
 dotnet test tests\ChatGPTDesktop.SecurityTests\ChatGPTDesktop.SecurityTests.csproj -c Release --no-restore
-dotnet list ChatGPTDesktop.csproj package --vulnerable --include-transitive
+dotnet package list --project ChatGPTDesktop.csproj --vulnerable --include-transitive --no-restore
 ```
