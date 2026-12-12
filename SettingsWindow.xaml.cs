@@ -77,9 +77,8 @@ namespace ChatGPTDesktop
 
         private void Save_Click(object sender, RoutedEventArgs e)
         {
-            string folder = DownloadFolderText.Text.Trim();
-            if (!Path.IsPathFullyQualified(folder) || folder.IndexOfAny(Path.GetInvalidPathChars()) >= 0 ||
-                folder.AsSpan(Path.GetPathRoot(folder)!.Length).ContainsAny('*', '?', ':') || File.Exists(folder))
+            string? folder = AppSettings.NormalizeDownloadFolder(DownloadFolderText.Text);
+            if (folder == null || File.Exists(folder))
             {
                 ShowInputError(DownloadsNav, DownloadFolderText, "Enter a full folder path or choose Browse.");
                 return;

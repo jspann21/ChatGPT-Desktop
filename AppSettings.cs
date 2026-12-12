@@ -28,7 +28,7 @@ namespace ChatGPTDesktop
         public bool ClearBrowsingDataOnExit { get; set; }
 
         public bool AskWhereToSaveDownloads { get; set; } = true;
-        public string DefaultDownloadFolder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+        public string DefaultDownloadFolder { get; set; } = UserDownloadsFolder;
         public bool OpenFolderWhenDone { get; set; }
 
         public AppTheme Theme { get; set; } = AppTheme.Dark;
@@ -191,6 +191,38 @@ namespace ChatGPTDesktop
         internal static double ClampZoom(double value) =>
             double.IsFinite(value) ? Math.Clamp(value, 0.5, 3.0) : 1.0;
 
+        private static string UserDownloadsFolder =>
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+
+        internal static string? NormalizeDownloadFolder(string? input)
+        {
+            string? folder = input?.Trim();
+            if (string.IsNullOrEmpty(folder) || !Path.IsPathFullyQualified(folder) ||
+                folder.IndexOfAny(Path.GetInvalidPathChars()) >= 0) return null;
+
+            // GetPathRoot includes the server and share. Validate those names too,
+            // while allowing the question mark and drive colon in extended paths.
+            string path = folder.Replace('/', '\\');
+            if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) path = @"\\" + path[8..];
+            else if (path.StartsWith(@"\\?\", StringComparison.Ordinal)) path = path[4..];
+            if (path.StartsWith(@"\\", StringComparison.Ordinal))
+            {
+                string[] parts = path[2..].Split('\\', 3);
+                if (parts.Length < 2 || parts[0] is "" or "." or ".." || parts[1] is "" or "." or "..") return null;
+            }
+            else if (path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] == '\\')
+            {
+                path = path[3..];
+            }
+            if (path.AsSpan().ContainsAny('*', '?', ':')) return null;
+
+            try { return Path.GetFullPath(folder); }
+            catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException)
+            {
+                return null;
+            }
+        }
+
         private void Normalize(bool applyMigrations)
         {
             // Version 1 enabled credential and form retention by default. Migrate to least-privilege defaults.
@@ -206,15 +238,11 @@ namespace ChatGPTDesktop
             ZoomFactor = ClampZoom(ZoomFactor);
             ZoomStep = double.IsFinite(ZoomStep) ? Math.Clamp(ZoomStep, 0.05, 0.5) : 0.1;
 
-            try
-            {
-                DefaultDownloadFolder = Path.GetFullPath(DefaultDownloadFolder);
-            }
-            catch
-            {
-                DefaultDownloadFolder = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
-            }
+            // A malformed or relative path must never route automatic downloads into
+            // the process working directory or another folder the user did not select.
+            string? folder = NormalizeDownloadFolder(DefaultDownloadFolder);
+            if (folder == null) AskWhereToSaveDownloads = true;
+            DefaultDownloadFolder = folder ?? UserDownloadsFolder;
         }
     }
 }
