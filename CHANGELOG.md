@@ -1,27 +1,31 @@
 # Changelog
 
-## Unreleased
+## [1.1.0] - 2026-12-12
 
-### Changed
+### Settings are easier to find and use
 
-- Settings now groups controls under General, Page and zoom, Downloads, Privacy and Storage. Ctrl+, opens Settings. The footer shows pending changes, and invalid fields explain how to fix them.
-- Storage shows the disk cache size and the last automatic check. The Privacy page explains how closing one window affects the shared sign-in.
-- Ctrl+J, the title bar and the tray menu open Downloads even before the first transfer. Each file has its own progress, actions, destination and interruption details.
+- Press **Ctrl+,** to open Settings. Preferences are grouped under General, Page and zoom, Downloads, Privacy, and Storage. The footer shows pending edits, and invalid values come with an explanation next to the field.
+- See how much disk space the browser cache is using, when it was last checked, and what clearing it will remove.
+- Set page zoom directly in Settings, switch between desktop and mobile views, and toggle the browser right-click menu without reloading the page.
 
-### Fixed
+### Downloads are easier to manage
 
-- Saving preferences in one window preserves unrelated changes from other windows. Failed saves leave the running settings intact.
-- Ctrl+Tab and Ctrl+Shift+Tab move between Settings pages without crashing the app. The selected page's controls are available to screen readers.
-- Closing or restarting waits for pending browser data removal. Clearing all data reloads the current page and removes finished entries from its download list.
-- Automatic downloads avoid names already in use by another window. Invalid saved folders trigger a prompt, and long filenames retain complete Unicode characters.
-- Save link as keeps the chosen filename and destination. The default folder follows Windows Downloads on a new profile. Settings rejects reserved folder names and paths blocked by files.
-- Closing Downloads preserves paused transfers. Closing the main window asks before stopping active or paused downloads and handles repeated close requests safely.
-- Keyboard zoom works with Ctrl+Plus, Ctrl+Minus, and Ctrl+0. Restoring a minimized window resumes browser activity.
-- The right-click menu turns on or off as soon as you save the preference, without reloading the page.
-- Window controls stay available during startup. A delayed retry can no longer interrupt a newer page load.
-- The app brings clipped windows back into view after display changes and fits dialogs to smaller screens. Settings controls have screen reader labels and icons have a Windows 10 fallback.
-- Periodic cache checks measure the browser's disk cache and retry after failures.
-- Locked restores use the SDK recorded in `global.json`. The Windows file version now follows the release version.
+- Open **Downloads** any time with **Ctrl+J**, the title-bar download button, or the system tray menu. Each file shows its status and has its own controls to pause, resume, cancel, open, or show it in File Explorer.
+- **Save link as** keeps the filename and folder you choose. Automatic downloads give duplicate filenames a number, and **Use Downloads** restores your Windows Downloads folder.
+- **Clear finished** removes entries from the list while keeping files on disk. Closing the Downloads window keeps transfers available. The app asks before you close the main window with active or paused downloads.
+- Fixed an issue where an older entry could open a newer file that reused the same save location.
+
+### Window, keyboard, and privacy fixes
+
+- Open multiple app windows, resize them from the edges and corners, and recover window placement after disconnecting a display. The title bar stays usable while the page loads.
+- Use **Ctrl+Tab** to move through Settings and **Ctrl+Plus**, **Ctrl+Minus**, and **Ctrl+0** to zoom in, zoom out, or reset. Settings has clearer focus indicators and screen reader labels.
+- Changes saved in one window preserve unrelated edits from other windows. Closing or restarting waits for any browsing-data cleanup already in progress.
+
+### Download for Windows
+
+Download `ChatGPT-Desktop-1.1.0-win-x64.exe` from Assets below. The app includes .NET and uses the [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download).
+
+[View all changes since 1.0.1](https://github.com/jspann21/ChatGPT-Desktop/compare/v1.0.1...v1.1.0)
 
 ## [1.0.1] - 2026-07-22
 
