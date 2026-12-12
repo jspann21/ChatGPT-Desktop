@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
@@ -42,19 +43,21 @@ internal static class NativeWindowStyle
         {
             IntPtr handle = source.Handle;
 
-            int enabled = 1;
-            DwmSetWindowAttribute(handle, DwmUseImmersiveDarkMode, ref enabled, sizeof(int));
-
-            int corners = RoundedCorners;
-            DwmSetWindowAttribute(handle, DwmWindowCornerPreference, ref corners, sizeof(int));
-
-            int border = NoBorderColor;
-            DwmSetWindowAttribute(handle, DwmBorderColor, ref border, sizeof(int));
+            SetWindowAttribute(handle, DwmUseImmersiveDarkMode, 1);
+            SetWindowAttribute(handle, DwmWindowCornerPreference, RoundedCorners);
+            SetWindowAttribute(handle, DwmBorderColor, NoBorderColor);
         }
-        catch
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
         {
-            // Older Windows versions simply keep their default window treatment.
+            Debug.WriteLine(ex.Message);
         }
+    }
+
+    private static void SetWindowAttribute(IntPtr handle, int attribute, int value)
+    {
+        // Unsupported cosmetic attributes can fail independently on older versions of Windows.
+        int result = DwmSetWindowAttribute(handle, attribute, ref value, sizeof(int));
+        if (result < 0) Debug.WriteLine($"Could not set DWM window attribute {attribute} (0x{result:X8}).");
     }
 
     private static IntPtr UseMonitorWorkArea(IntPtr handle, int message, IntPtr wParam, IntPtr lParam, ref bool handled)

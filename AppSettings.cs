@@ -23,17 +23,17 @@ namespace ChatGPTDesktop
         internal const int CurrentSettingsVersion = 2;
 
         public int SettingsVersion { get; set; } = CurrentSettingsVersion;
-        public bool EnablePasswordAutosave { get; set; } = false;
-        public bool EnableGeneralAutofill { get; set; } = false;
-        public bool ClearBrowsingDataOnExit { get; set; } = false;
+        public bool EnablePasswordAutosave { get; set; }
+        public bool EnableGeneralAutofill { get; set; }
+        public bool ClearBrowsingDataOnExit { get; set; }
 
         public bool AskWhereToSaveDownloads { get; set; } = true;
         public string DefaultDownloadFolder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
-        public bool OpenFolderWhenDone { get; set; } = false;
+        public bool OpenFolderWhenDone { get; set; }
 
         public AppTheme Theme { get; set; } = AppTheme.Dark;
         public string? AccentColorHex { get; set; }
-        public bool CompactDensity { get; set; } = false;
+        public bool CompactDensity { get; set; }
 
         public UserAgentMode UserAgent { get; set; } = UserAgentMode.Desktop;
 
@@ -42,12 +42,12 @@ namespace ChatGPTDesktop
         public bool KeyboardZoomEnabled { get; set; } = true;
         public bool PinchZoomEnabled { get; set; } = true;
 
-        public bool DefaultContextMenuEnabled { get; set; } = false;
+        public bool DefaultContextMenuEnabled { get; set; }
         public bool CustomZoomMenuEnabled { get; set; } = true;
 
         public bool ResizableWindow { get; set; } = true;
-        public bool MinimizeToTray { get; set; } = false;
-        public bool RunAtStartup { get; set; } = false;
+        public bool MinimizeToTray { get; set; }
+        public bool RunAtStartup { get; set; }
 
         // Applied when the WebView2 browser process is created; changing it requires an app restart.
         public bool HardwareAccelerationEnabled { get; set; } = true;

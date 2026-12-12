@@ -8,7 +8,6 @@ using Microsoft.Web.WebView2.Core;
 using System.Windows.Forms;
 using System.Diagnostics;
 using System.Threading;
-using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Interop;
 using Key = System.Windows.Input.Key;
@@ -16,9 +15,8 @@ using ModifierKeys = System.Windows.Input.ModifierKeys;
 
 namespace ChatGPTDesktop;
 
-/// <summary>
-/// Interaction logic for MainWindow.xaml
-/// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001",
+	Justification = "WPF owns the window lifetime. OnClosed releases resources after any asynchronous profile cleanup.")]
 public partial class MainWindow : Window
 {
 	private const string ChatGptUrl = "https://chatgpt.com/";
@@ -32,8 +30,6 @@ public partial class MainWindow : Window
 		CoreWebView2BrowsingDataKinds.DownloadHistory |
 		CoreWebView2BrowsingDataKinds.Settings |
 		CoreWebView2BrowsingDataKinds.ServiceWorkers;
-	private static readonly System.Collections.Generic.IReadOnlyDictionary<string, SolidColorBrush> DarkThemeBrushes = CreateDarkThemeBrushes();
-	private WindowSettings? _savedSettings = null;
 	private AppSettings _appSettings = AppSettings.Load();
 	private bool _zoomSavePending;
 	private string? _desktopUserAgent;
@@ -43,9 +39,7 @@ public partial class MainWindow : Window
 	private bool _isHiddenToTray;
 	private bool _hasShownTrayTip;
 	private WindowState _lastVisibleWindowState = WindowState.Normal;
-	private Rect _lastNormalBounds;
-	private bool _hasLastNormalBounds;
-	private bool _isApplyingWindowSettings;
+	private Rect _lastNormalBounds = Rect.Empty;
 	private Task? _webViewInitialization;
 	private EventWaitHandle? _sessionHardwareAcceleration;
 	internal bool HardwareRestartRequired =>
@@ -55,7 +49,7 @@ public partial class MainWindow : Window
 	private bool _restartRequested;
 	private bool _checkingCache;
 	private readonly SemaphoreSlim _profileCleanup = new(1, 1);
-	private bool _didShowAfterInit = false;
+	private bool _didShowAfterInit;
 	private int _startupNavigationRetryCount;
 	private ulong? _currentNavigationId;
 	private readonly Stopwatch _startupStopwatch = new();
@@ -66,6 +60,9 @@ public partial class MainWindow : Window
 	public MainWindow(WindowSettings? savedSettings = null)
 	{
 		InitializeComponent();
+		ApplyInitialWindowPlacement(savedSettings);
+		ApplyResizeMode();
+
 		Loaded += MainWindow_Loaded;
 		Closing += MainWindow_Closing;
 		SourceInitialized += MainWindow_SourceInitialized;
@@ -83,23 +80,11 @@ public partial class MainWindow : Window
 			_windowSettingsSaveTimer.Stop();
 			SaveWindowSettings();
 		};
-		_savedSettings = savedSettings;
-		if (savedSettings != null)
-		{
-			_lastNormalBounds = new Rect(savedSettings.Left, savedSettings.Top, savedSettings.Width, savedSettings.Height);
-			_hasLastNormalBounds = true;
-			_lastVisibleWindowState = _appSettings.ResizableWindow && savedSettings.WindowState == WindowState.Maximized
-				? WindowState.Maximized
-				: WindowState.Normal;
-		}
-
-		ApplyInitialWindowPlacement();
-		ApplyResizeMode();
 	}
 
-	private void ApplyInitialWindowPlacement()
+	private void ApplyInitialWindowPlacement(WindowSettings? savedSettings)
 	{
-		if (_savedSettings == null)
+		if (savedSettings == null)
 		{
 			var area = WindowSettings.GetWorkArea(Screen.FromPoint(System.Windows.Forms.Cursor.Position));
 			Width = Math.Min(Width, area.Width);
@@ -108,43 +93,15 @@ public partial class MainWindow : Window
 			return;
 		}
 
-		_isApplyingWindowSettings = true;
-		try
-		{
-			Left = _savedSettings.Left;
-			Top = _savedSettings.Top;
-			Width = _savedSettings.Width;
-			Height = _savedSettings.Height;
-			Topmost = _savedSettings.IsTopmost;
-			PinButton.IsChecked = Topmost;
-		}
-		finally
-		{
-			_isApplyingWindowSettings = false;
-		}
-	}
-
-	private static System.Collections.Generic.IReadOnlyDictionary<string, SolidColorBrush> CreateDarkThemeBrushes()
-	{
-		static SolidColorBrush Brush(byte r, byte g, byte b)
-		{
-			var brush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(r, g, b));
-			brush.Freeze();
-			return brush;
-		}
-
-		return new System.Collections.Generic.Dictionary<string, SolidColorBrush>
-		{
-			["ColorBgBrush"] = Brush(0x0F, 0x10, 0x11),
-			["ColorPanelBrush"] = Brush(0x18, 0x1B, 0x1C),
-			["ColorPanelAltBrush"] = Brush(0x12, 0x14, 0x15),
-			["ColorTextBrush"] = Brush(0xF2, 0xF3, 0xF3),
-			["ColorTextDimBrush"] = Brush(0x92, 0x99, 0x9B),
-			["ColorBorderBrush"] = Brush(0x2A, 0x2E, 0x30),
-			["ColorAccentBrush"] = Brush(0x10, 0xA3, 0x7F),
-			["ColorDangerBrush"] = Brush(0xE0, 0x52, 0x52),
-			["ColorWarningBrush"] = Brush(0xE6, 0xA2, 0x3C)
-		};
+		Left = savedSettings.Left;
+		Top = savedSettings.Top;
+		Width = savedSettings.Width;
+		Height = savedSettings.Height;
+		Topmost = savedSettings.IsTopmost;
+		PinButton.IsChecked = Topmost;
+		_lastNormalBounds = new Rect(Left, Top, Width, Height);
+		if (_appSettings.ResizableWindow && savedSettings.WindowState == WindowState.Maximized)
+			_lastVisibleWindowState = WindowState.Maximized;
 	}
 
 	private async void ShowAppAfterInitSafely()
@@ -192,7 +149,6 @@ public partial class MainWindow : Window
 		Loaded -= MainWindow_Loaded;
 		_startupStopwatch.Restart();
 		CaptureNormalBounds();
-		ApplyTheme(_appSettings.Theme);
 
 		// Let WPF render the branded first frame before WebView2 and profile work begin.
 		await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
@@ -254,13 +210,6 @@ public partial class MainWindow : Window
 		if (_closing && !_exitCleanupPending) return;
 		await WebView.EnsureCoreWebView2Async(env);
 		if (_closing) return;
-
-		try
-		{
-			// Ensure the off-screen backing surface is dark even before first navigation
-			WebView.DefaultBackgroundColor = System.Drawing.Color.FromArgb(0xFF, 0x0D, 0x11, 0x17);
-		}
-		catch { }
 
 		_desktopUserAgent = WebView.CoreWebView2.Settings.UserAgent;
 		WebView.CoreWebView2.Settings.IsStatusBarEnabled = false;
@@ -493,21 +442,9 @@ public partial class MainWindow : Window
 		WebView.CoreWebView2.NavigateWithWebResourceRequest(request);
 	}
 
-	private void ApplyTheme(AppTheme theme)
-	{
-		try
-		{
-			foreach (var brush in DarkThemeBrushes)
-			{
-				System.Windows.Application.Current.Resources[brush.Key] = brush.Value;
-			}
-		}
-		catch { }
-	}
-
 	private void MainWindow_BoundsChanged(object? sender, EventArgs e)
 	{
-		if (_closing || _isApplyingWindowSettings || WindowState != WindowState.Normal || _isHiddenToTray) return;
+		if (_closing || WindowState != WindowState.Normal || _isHiddenToTray) return;
 
 		CaptureNormalBounds();
 		if (!IsLoaded) return;
@@ -518,7 +455,7 @@ public partial class MainWindow : Window
 
 	private void CaptureNormalBounds()
 	{
-		if (_isApplyingWindowSettings || WindowState != WindowState.Normal || _isHiddenToTray) return;
+		if (WindowState != WindowState.Normal || _isHiddenToTray) return;
 
 		double width = ActualWidth > 0 ? ActualWidth : Width;
 		double height = ActualHeight > 0 ? ActualHeight : Height;
@@ -526,13 +463,12 @@ public partial class MainWindow : Window
 		if (!double.IsFinite(Left) || !double.IsFinite(Top)) return;
 
 		_lastNormalBounds = new Rect(Left, Top, width, height);
-		_hasLastNormalBounds = true;
 	}
 
 	private void SaveWindowSettings()
 	{
-		if (!_hasLastNormalBounds) CaptureNormalBounds();
-		if (!_hasLastNormalBounds) return;
+		if (_lastNormalBounds.IsEmpty) CaptureNormalBounds();
+		if (_lastNormalBounds.IsEmpty) return;
 
 		WindowState state = WindowState;
 		if (_isHiddenToTray || state == WindowState.Minimized)
@@ -882,7 +818,6 @@ public partial class MainWindow : Window
 		_windowSettingsSaveTimer.Stop();
 		SaveZoomFactor();
 		SaveWindowSettings();
-		DisposeTrayIcon();
 
 		// Other app windows can change the shared profile's exit preference.
 		bool clearOnExit = AppSettings.LoadOrDefault(_appSettings).ClearBrowsingDataOnExit;
@@ -928,7 +863,9 @@ public partial class MainWindow : Window
 
 	protected override void OnClosed(EventArgs e)
 	{
+		DisposeTrayIcon();
 		try { WebView.Dispose(); } catch { }
+		_profileCleanup.Dispose();
 		_sessionHardwareAcceleration?.Dispose();
 		if (_restartRequested) StartReplacementProcess();
 		base.OnClosed(e);
@@ -983,7 +920,6 @@ public partial class MainWindow : Window
 		_appSettings = settings;
 		ApplyResizeMode();
 		if (!settings.MinimizeToTray && _isHiddenToTray) RestoreFromTray();
-		ApplyTheme(settings.Theme);
 
 		if (WebView.CoreWebView2 == null) return false;
 		_ = UpdateBrowserActivityAsync();

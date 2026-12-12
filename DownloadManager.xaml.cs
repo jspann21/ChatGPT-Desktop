@@ -12,7 +12,7 @@ namespace ChatGPTDesktop
     {
         private CoreWebView2DownloadState? _state;
         private CoreWebView2DownloadInterruptReason _reason;
-        private double _progress = 0.0;
+        private double _progress;
 
         public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
 

@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
@@ -70,8 +71,8 @@ namespace ChatGPTDesktop
 
             HardwareAccelerationCheck.IsChecked = _settings.HardwareAccelerationEnabled;
             ReduceActivityWhenMinimizedCheck.IsChecked = _settings.ReduceActivityWhenMinimized;
-            CacheCapText.Text = _settings.CacheSizeCapMB.ToString();
-            CleanupDaysText.Text = _settings.PeriodicCleanupDays.ToString();
+            CacheCapText.Text = _settings.CacheSizeCapMB.ToString(CultureInfo.CurrentCulture);
+            CleanupDaysText.Text = _settings.PeriodicCleanupDays.ToString(CultureInfo.CurrentCulture);
         }
 
         private void Save_Click(object sender, RoutedEventArgs e)
