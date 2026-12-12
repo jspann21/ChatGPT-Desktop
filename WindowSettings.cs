@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Interop;
 using Screen = System.Windows.Forms.Screen;
 
 namespace ChatGPTDesktop
@@ -93,7 +94,20 @@ namespace ChatGPTDesktop
             });
         }
 
-        internal static Rect GetWorkArea(Screen screen)
+        internal static void FitToWorkArea(Window window)
+        {
+            var screen = window.Owner is Window owner
+                ? Screen.FromHandle(new WindowInteropHelper(owner).Handle)
+                : Screen.FromPoint(System.Windows.Forms.Cursor.Position);
+            Rect area = GetWorkArea(screen);
+            // WPF enforces MinWidth and MinHeight even when the monitor is smaller.
+            window.MinWidth = Math.Min(window.MinWidth, area.Width);
+            window.MinHeight = Math.Min(window.MinHeight, area.Height);
+            window.Width = Math.Min(window.Width, area.Width);
+            window.Height = Math.Min(window.Height, area.Height);
+        }
+
+        private static Rect GetWorkArea(Screen screen)
         {
             // Screen uses device pixels. WPF uses system-DPI-adjusted desktop coordinates.
             if (Screen.PrimaryScreen is not { } primary) return SystemParameters.WorkArea;

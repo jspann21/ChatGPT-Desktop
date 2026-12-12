@@ -110,17 +110,20 @@
         </Style>
 
         <Style x:Key="PageTitle" TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap"/>
             <Setter Property="Foreground" Value="{StaticResource SettingsText}"/>
             <Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI"/>
             <Setter Property="FontSize" Value="27"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
         </Style>
         <Style x:Key="PageSubtitle" TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap"/>
             <Setter Property="Foreground" Value="{StaticResource SettingsMuted}"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="Margin" Value="0,6,0,24"/>
         </Style>
         <Style x:Key="CardTitle" TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap"/>
             <Setter Property="Foreground" Value="{StaticResource SettingsText}"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -341,20 +344,22 @@
                         </Grid.RowDefinitions>
                         <TextBlock Text="PREFERENCES" Margin="22,22,0,9" Foreground="#687073"
                                    FontSize="10" FontWeight="Bold"/>
-                        <StackPanel Grid.Row="1">
-                            <RadioButton x:Name="GeneralNav" Uid="0" Style="{StaticResource NavItem}" Tag="&#xE713;"
-                                         Content="General" GroupName="SettingsNavigation" IsChecked="True"
-                                         Checked="Navigation_Checked"/>
-                            <RadioButton x:Name="DownloadsNav" Uid="1" Style="{StaticResource NavItem}" Tag="&#xE896;"
-                                         Content="Downloads" GroupName="SettingsNavigation"
-                                         Checked="Navigation_Checked"/>
-                            <RadioButton Uid="2" Style="{StaticResource NavItem}" Tag="&#xE72E;"
-                                         Content="Privacy &amp; security" GroupName="SettingsNavigation"
-                                         Checked="Navigation_Checked"/>
-                            <RadioButton x:Name="StorageNav" Uid="3" Style="{StaticResource NavItem}" Tag="&#xE950;"
-                                         Content="Storage &amp; performance" GroupName="SettingsNavigation"
-                                         Checked="Navigation_Checked"/>
-                        </StackPanel>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel>
+                                <RadioButton x:Name="GeneralNav" Uid="0" Style="{StaticResource NavItem}" Tag="&#xE713;"
+                                             Content="General" GroupName="SettingsNavigation" IsChecked="True"
+                                             Checked="Navigation_Checked"/>
+                                <RadioButton x:Name="DownloadsNav" Uid="1" Style="{StaticResource NavItem}" Tag="&#xE896;"
+                                             Content="Downloads" GroupName="SettingsNavigation"
+                                             Checked="Navigation_Checked"/>
+                                <RadioButton Uid="2" Style="{StaticResource NavItem}" Tag="&#xE72E;"
+                                             Content="Privacy &amp; security" GroupName="SettingsNavigation"
+                                             Checked="Navigation_Checked"/>
+                                <RadioButton x:Name="StorageNav" Uid="3" Style="{StaticResource NavItem}" Tag="&#xE950;"
+                                             Content="Storage &amp; performance" GroupName="SettingsNavigation"
+                                             Checked="Navigation_Checked"/>
+                            </StackPanel>
+                        </ScrollViewer>
                         <Border Grid.Row="2" Margin="14,0,14,16" Padding="12" Background="#151819" CornerRadius="9">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -530,12 +535,12 @@
                                             <Grid>
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                 <StackPanel>
-                                                    <StackPanel Orientation="Horizontal">
+                                                    <WrapPanel>
                                                         <TextBlock Style="{StaticResource CardTitle}" Text="Hardware acceleration"/>
                                                         <Border Margin="8,-2,0,0" Padding="7,2" Background="#173129" CornerRadius="8">
                                                             <TextBlock Text="RECOMMENDED" Foreground="#55CBAA" FontSize="9" FontWeight="Bold"/>
                                                         </Border>
-                                                    </StackPanel>
+                                                    </WrapPanel>
                                                     <TextBlock Style="{StaticResource CardDescription}" Text="Use your GPU for smoother rendering. Close all app windows and reopen to apply changes."/>
                                                 </StackPanel>
                                                 <CheckBox Grid.Column="1" x:Name="HardwareAccelerationCheck" Style="{StaticResource ToggleSwitch}"/>

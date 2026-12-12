@@ -86,9 +86,7 @@ public partial class MainWindow : Window
 	{
 		if (savedSettings == null)
 		{
-			var area = WindowSettings.GetWorkArea(Screen.FromPoint(System.Windows.Forms.Cursor.Position));
-			Width = Math.Min(Width, area.Width);
-			Height = Math.Min(Height, area.Height);
+			WindowSettings.FitToWorkArea(this);
 			WindowStartupLocation = WindowStartupLocation.CenterScreen;
 			return;
 		}
@@ -682,7 +680,11 @@ public partial class MainWindow : Window
 	{
 		_downloadManager ??= new DownloadManager { Owner = this };
 		DownloadsButton.Visibility = Visibility.Visible;
-		if (!_downloadManager.IsVisible) _downloadManager.Show();
+		if (!_downloadManager.IsVisible)
+		{
+			WindowSettings.FitToWorkArea(_downloadManager);
+			_downloadManager.Show();
+		}
 		if (_downloadManager.WindowState == WindowState.Minimized) _downloadManager.WindowState = WindowState.Normal;
 		_downloadManager.Activate();
 		return _downloadManager;
@@ -965,6 +967,7 @@ public partial class MainWindow : Window
 	{
 		if (_closing) return;
 		var win = new SettingsWindow(this, AppSettings.LoadOrDefault(_appSettings)) { Owner = this };
+		WindowSettings.FitToWorkArea(win);
 		win.ShowDialog();
 	}
 
