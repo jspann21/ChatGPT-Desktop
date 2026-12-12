@@ -197,7 +197,7 @@
                                     <StackPanel Grid.Column="1" Margin="11,0,18,0" VerticalAlignment="Center">
                                         <TextBlock Text="{Binding FileName}" Foreground="#EEF0F0" FontSize="13" FontWeight="SemiBold"
                                                    TextTrimming="CharacterEllipsis" ToolTip="{Binding FilePath}"/>
-                                        <ProgressBar Style="{StaticResource DownloadProgress}" Value="{Binding Progress}" Margin="0,9,0,0"/>
+                                        <ProgressBar Style="{StaticResource DownloadProgress}" Value="{Binding Progress, Mode=OneWay}" Margin="0,9,0,0"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
                                         <TextBlock Text="{Binding Status}" Foreground="#AAB0B2" FontSize="11" HorizontalAlignment="Right"/>
@@ -233,12 +233,18 @@
             </Grid>
 
             <Border Grid.Row="2" Background="#101213" BorderBrush="#242829" BorderThickness="0,1,0,0">
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,24,2">
-                    <Button Content="Open" Style="{StaticResource ActionButton}" Margin="0,0,7,0" Click="Open_Click"/>
-                    <Button Content="Open folder" Style="{StaticResource ActionButton}" Margin="0,0,7,0" Click="OpenFolder_Click"/>
-                    <Button Content="Pause" Style="{StaticResource ActionButton}" Margin="0,0,7,0" Click="Pause_Click"/>
-                    <Button Content="Resume" Style="{StaticResource ActionButton}" Margin="0,0,7,0" Click="Resume_Click"/>
-                    <Button Content="Cancel" Style="{StaticResource DangerActionButton}" Click="Cancel_Click"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,24,2"
+                            DataContext="{Binding SelectedItem, ElementName=DownloadList}">
+                    <Button Content="Open" Style="{StaticResource ActionButton}" Margin="0,0,7,0" Click="Open_Click"
+                            IsEnabled="{Binding CanOpen, FallbackValue=False}"/>
+                    <Button Content="Open folder" Style="{StaticResource ActionButton}" Margin="0,0,7,0" Click="OpenFolder_Click"
+                            IsEnabled="{Binding CanOpen, FallbackValue=False}"/>
+                    <Button Content="Pause" Style="{StaticResource ActionButton}" Margin="0,0,7,0" Click="Pause_Click"
+                            IsEnabled="{Binding CanPause, FallbackValue=False}"/>
+                    <Button Content="Resume" Style="{StaticResource ActionButton}" Margin="0,0,7,0" Click="Resume_Click"
+                            IsEnabled="{Binding CanResume, FallbackValue=False}"/>
+                    <Button Content="Cancel" Style="{StaticResource DangerActionButton}" Click="Cancel_Click"
+                            IsEnabled="{Binding CanCancel, FallbackValue=False}"/>
                 </StackPanel>
             </Border>
             <Control Grid.RowSpan="3" Margin="-1" Style="{StaticResource WindowResizeFrame}"/>

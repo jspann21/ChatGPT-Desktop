@@ -31,7 +31,7 @@ ChatGPT Desktop gives ChatGPT its own streamlined Windows window. It keeps your 
 ### Take control of downloads
 
 - Choose a default download folder or ask where to save each file.
-- Track progress in a dedicated download manager.
+- Track progress in the download manager. After the first download, use the Downloads button in the title bar to reopen it, including while a transfer is paused.
 - Pause, resume, cancel, open, or reveal downloaded files.
 - Optionally reveal its folder when the download finishes. Files are never auto-executed.
 

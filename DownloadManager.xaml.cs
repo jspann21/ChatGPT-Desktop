@@ -2,6 +2,7 @@ using System;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using Microsoft.Web.WebView2.Core;
 
@@ -9,52 +10,57 @@ namespace ChatGPTDesktop
 {
     public class DownloadItem : System.ComponentModel.INotifyPropertyChanged
     {
-        private string _fileName = string.Empty;
-        private string _filePath = string.Empty;
-        private string _status = "Pending";
+        private CoreWebView2DownloadState? _state;
+        private CoreWebView2DownloadInterruptReason _reason;
         private double _progress = 0.0;
 
         public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
 
-        public string FileName
+        public required string FilePath { get; init; }
+        public string FileName => Path.GetFileName(FilePath);
+        public bool CanOpen => _state == CoreWebView2DownloadState.Completed;
+        public bool CanPause => _state == CoreWebView2DownloadState.InProgress;
+        public bool CanResume { get; private set; }
+        public bool CanCancel => CanPause || CanResume;
+        public string Status => _state switch
         {
-            get => _fileName;
-            set => SetField(ref _fileName, value);
-        }
-
-        public string FilePath
-        {
-            get => _filePath;
-            set => SetField(ref _filePath, value);
-        }
-
-        public string Status
-        {
-            get => _status;
-            set => SetField(ref _status, value);
-        }
-
-        public double Progress
-        {
-            get => _progress;
-            set
+            CoreWebView2DownloadState.InProgress => "Downloading",
+            CoreWebView2DownloadState.Completed => "Completed",
+            CoreWebView2DownloadState.Interrupted => _reason switch
             {
-                if (SetField(ref _progress, value))
-                {
-                    OnPropertyChanged(nameof(ProgressText));
-                }
-            }
-        }
+                CoreWebView2DownloadInterruptReason.UserPaused => "Paused",
+                CoreWebView2DownloadInterruptReason.UserCanceled => CanResume ? "Paused" : "Canceled",
+                _ => "Interrupted"
+            },
+            _ => "Pending"
+        };
 
+        public double Progress => _progress;
         public string ProgressText => Progress <= 0 || Progress >= 1 ? "" : (int)(Progress * 100) + "%";
-        public CoreWebView2DownloadOperation? Operation { get; set; }
+        internal CoreWebView2DownloadOperation? Operation { get; set; }
 
-        private bool SetField<T>(ref T field, T value, [System.Runtime.CompilerServices.CallerMemberName] string? propertyName = null)
+        internal void Update(CoreWebView2DownloadState state, CoreWebView2DownloadInterruptReason reason,
+            bool canResume, long received, ulong? total)
         {
-            if (System.Collections.Generic.EqualityComparer<T>.Default.Equals(field, value)) return false;
-            field = value;
-            OnPropertyChanged(propertyName);
-            return true;
+            bool resumable = state == CoreWebView2DownloadState.Interrupted &&
+                (canResume || reason == CoreWebView2DownloadInterruptReason.UserPaused);
+            if (_state != state || _reason != reason || CanResume != resumable)
+            {
+                _state = state;
+                _reason = reason;
+                CanResume = resumable;
+                OnPropertyChanged(nameof(Status));
+                OnPropertyChanged(nameof(CanOpen));
+                OnPropertyChanged(nameof(CanPause));
+                OnPropertyChanged(nameof(CanResume));
+                OnPropertyChanged(nameof(CanCancel));
+            }
+
+            double progress = CanOpen ? 1 : total > 0 ? Math.Clamp((double)received / total.Value, 0, 1) : 0;
+            if (_progress == progress) return;
+            _progress = progress;
+            OnPropertyChanged(nameof(Progress));
+            OnPropertyChanged(nameof(ProgressText));
         }
 
         private void OnPropertyChanged(string? propertyName)
@@ -74,13 +80,24 @@ namespace ChatGPTDesktop
             DownloadList.ItemsSource = Items;
         }
 
+        protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+        {
+            // The main window owns this session's transfers. Closing the manager only
+            // hides it, so reopening it still offers Resume and Cancel.
+            if (Owner != null)
+            {
+                e.Cancel = true;
+                Hide();
+            }
+            base.OnClosing(e);
+        }
+
         private void CloseWindow_Click(object sender, RoutedEventArgs e) => Close();
 
         internal void TrackDownload(CoreWebView2DownloadOperation op, DownloadDestination destination, bool revealOnCompletion)
         {
             var item = new DownloadItem
             {
-                FileName = Path.GetFileName(destination.FilePath),
                 FilePath = destination.FilePath,
                 Operation = op
             };
@@ -96,41 +113,64 @@ namespace ChatGPTDesktop
                 if (!progressTimer.IsEnabled) progressTimer.Start();
             }
 
+            void StopTracking(object? sender, EventArgs args)
+            {
+                progressTimer.Stop();
+                destination.Dispose();
+                Closed -= StopTracking;
+                item.Operation = null;
+                try
+                {
+                    op.BytesReceivedChanged -= OnBytesReceived;
+                    op.StateChanged -= OnStateChanged;
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or COMException)
+                {
+                    // The browser process may already be gone during shutdown.
+                }
+            }
+
             void OnStateChanged(object? sender, object args)
             {
                 progressTimer.Stop();
-                ApplyDownloadUpdate(item, op);
-                if (op.State == CoreWebView2DownloadState.InProgress ||
-                    (op.State == CoreWebView2DownloadState.Interrupted &&
-                     (op.CanResume || op.InterruptReason == CoreWebView2DownloadInterruptReason.UserPaused))) return;
+                if (item.Operation == null) return;
+                try
+                {
+                    var state = op.State;
+                    bool interrupted = state == CoreWebView2DownloadState.Interrupted;
+                    item.Update(state, interrupted ? op.InterruptReason : default,
+                        interrupted && op.CanResume, op.BytesReceived, op.TotalBytesToReceive);
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or COMException)
+                {
+                    item.Update(CoreWebView2DownloadState.Interrupted,
+                        CoreWebView2DownloadInterruptReason.DownloadProcessCrashed, false, 0, null);
+                }
+                if (item.CanCancel) return;
 
-                destination.Dispose();
-                op.BytesReceivedChanged -= OnBytesReceived;
-                op.StateChanged -= OnStateChanged;
-                item.Operation = null;
-                if (revealOnCompletion && op.State == CoreWebView2DownloadState.Completed)
-                    RevealFile(item.FilePath);
+                StopTracking(null, EventArgs.Empty);
+                if (revealOnCompletion && item.CanOpen) RevealFile(item.FilePath);
             }
 
+            Closed += StopTracking;
             progressTimer.Tick += OnStateChanged;
             op.BytesReceivedChanged += OnBytesReceived;
             op.StateChanged += OnStateChanged;
             OnStateChanged(null, EventArgs.Empty);
             Items.Add(item);
-        }
-
-        private static void ApplyDownloadUpdate(DownloadItem item, CoreWebView2DownloadOperation op)
-        {
-            item.Progress = op.TotalBytesToReceive.HasValue && op.TotalBytesToReceive.Value > 0 ?
-                           (double)op.BytesReceived / op.TotalBytesToReceive.Value : 0;
-            item.Status = op.State.ToString();
+            DownloadList.SelectedItem ??= item;
         }
 
         private DownloadItem? Selected => DownloadList.SelectedItem as DownloadItem;
 
         private void Open_Click(object sender, RoutedEventArgs e)
         {
-            var s = Selected; if (s == null) return;
+            if (Selected is not { CanOpen: true } s) return;
+            if (!File.Exists(s.FilePath))
+            {
+                System.Windows.MessageBox.Show(this, "The downloaded file has been moved or deleted.", "File unavailable");
+                return;
+            }
             if (WebSecurityPolicy.IsPotentiallyExecutableDownload(s.FilePath) &&
                 System.Windows.MessageBox.Show(
                     this,
@@ -141,13 +181,13 @@ namespace ChatGPTDesktop
             {
                 return;
             }
-            try { Process.Start(new ProcessStartInfo(s.FilePath) { UseShellExecute = true }); } catch { }
+            try { Process.Start(new ProcessStartInfo(s.FilePath) { UseShellExecute = true }); }
+            catch { System.Windows.MessageBox.Show(this, "Windows could not open this file.", "Open download"); }
         }
 
         private void OpenFolder_Click(object sender, RoutedEventArgs e)
         {
-            var s = Selected; if (s == null) return;
-            RevealFile(s.FilePath);
+            if (Selected is { CanOpen: true } item) RevealFile(item.FilePath);
         }
 
         private static void RevealFile(string path)
@@ -164,20 +204,27 @@ namespace ChatGPTDesktop
 
         private void Pause_Click(object sender, RoutedEventArgs e)
         {
-            var s = Selected; if (s?.Operation == null) return;
-            try { s.Operation.Pause(); } catch { }
+            if (Selected is { CanPause: true, Operation: { } op }) RunDownloadAction(op.Pause);
         }
 
         private void Resume_Click(object sender, RoutedEventArgs e)
         {
-            var s = Selected; if (s?.Operation == null) return;
-            try { s.Operation.Resume(); } catch { }
+            if (Selected is { CanResume: true, Operation: { } op }) RunDownloadAction(op.Resume);
         }
 
         private void Cancel_Click(object sender, RoutedEventArgs e)
         {
-            var s = Selected; if (s?.Operation == null) return;
-            try { s.Operation.Cancel(); } catch { }
+            if (Selected is { CanCancel: true, Operation: { } op }) RunDownloadAction(op.Cancel);
+        }
+
+        private void RunDownloadAction(Action action)
+        {
+            try { action(); }
+            catch
+            {
+                System.Windows.MessageBox.Show(this, "This download could not be updated.", "Downloads",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
     }
 }

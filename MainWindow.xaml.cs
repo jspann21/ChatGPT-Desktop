@@ -729,12 +729,7 @@ public partial class MainWindow : Window
 			}
 
 			e.ResultFilePath = destination.FilePath;
-			if (_downloadManager == null || !_downloadManager.IsVisible)
-			{
-				_downloadManager = new DownloadManager { Owner = this };
-				_downloadManager.Show();
-			}
-			_downloadManager.TrackDownload(op, destination, settings.OpenFolderWhenDone);
+			ShowDownloadManager().TrackDownload(op, destination, settings.OpenFolderWhenDone);
 		}
 		catch
 		{
@@ -747,6 +742,18 @@ public partial class MainWindow : Window
 					"Download canceled", MessageBoxButton.OK, MessageBoxImage.Warning);
 		}
 	}
+
+	private DownloadManager ShowDownloadManager()
+	{
+		_downloadManager ??= new DownloadManager { Owner = this };
+		DownloadsButton.Visibility = Visibility.Visible;
+		if (!_downloadManager.IsVisible) _downloadManager.Show();
+		if (_downloadManager.WindowState == WindowState.Minimized) _downloadManager.WindowState = WindowState.Normal;
+		_downloadManager.Activate();
+		return _downloadManager;
+	}
+
+	private void DownloadsButton_Click(object sender, RoutedEventArgs e) => ShowDownloadManager();
 
 	private void MinButton_Click(object sender, RoutedEventArgs e)
 	{

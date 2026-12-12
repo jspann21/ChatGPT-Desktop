@@ -146,6 +146,12 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,3,0,0">
+                    <Button x:Name="DownloadsButton" Width="32" Height="28" Margin="0,0,2,0" Visibility="Collapsed"
+                            ToolTip="Downloads" AutomationProperties.Name="Downloads" Click="DownloadsButton_Click"
+                            Style="{StaticResource TitleBarIconButtonStyle}"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                        <TextBlock Text="&#xE896;" FontFamily="Segoe Fluent Icons" FontSize="13"/>
+                    </Button>
                     <ToggleButton x:Name="PinButton" Width="32" Height="28" Margin="0,0,2,0"
                                   ToolTip="Pin on top" Click="PinButton_Click"
                                   Style="{StaticResource TitleBarToggleStyle}"
