@@ -122,9 +122,13 @@
                         </TextBlock>
                         <TextBlock Text="{Binding SizeText}" Foreground="{StaticResource DialogMuted}" FontSize="12" TextWrapping="Wrap"/>
                     </WrapPanel>
-                    <TextBlock Text="{Binding Folder}" Foreground="{StaticResource DialogMuted}" FontSize="12"
-                               Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding FilePath}"
-                               Visibility="{Binding CanOpen, Converter={StaticResource VisibleWhen}}"/>
+                    <DockPanel Margin="0,3,0,0" ToolTip="{Binding FilePath}" ToolTipService.InitialShowDelay="300"
+                               Visibility="{Binding CanOpen, Converter={StaticResource VisibleWhen}}">
+                        <TextBlock Text="&#xE8B7;" FontFamily="{StaticResource IconFont}" Margin="0,0,5,0"
+                                   Foreground="{StaticResource DialogMuted}" FontSize="12" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding Folder}" Foreground="{StaticResource DialogMuted}" FontSize="12"
+                                   TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
                 </StackPanel>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
@@ -206,8 +210,8 @@
                     </Border>
                     <TextBlock Text="No downloads yet" FontSize="19" FontWeight="SemiBold" Margin="0,14,0,0"
                                HorizontalAlignment="Center"/>
-                    <TextBlock Text="Downloads stay on this list until you close the main window." FontSize="13"
-                               MaxWidth="320" Foreground="{StaticResource DialogMuted}" Margin="0,6,0,0"
+                    <TextBlock Text="Files you download in this window will appear here." FontSize="13"
+                               MaxWidth="360" Foreground="{StaticResource DialogMuted}" Margin="0,6,0,0"
                                TextAlignment="Center" TextWrapping="Wrap"/>
                 </StackPanel>
             </Grid>

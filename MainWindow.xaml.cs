@@ -33,6 +33,9 @@ public partial class MainWindow : Window
 	private AppSettings _appSettings = AppSettings.Load();
 	private bool _zoomSavePending;
 	private bool _handlesContextMenus;
+	private bool _fileContextMenu;
+	private DownloadDestination? _pendingSaveAs;
+	private readonly System.Windows.Threading.DispatcherTimer _saveAsTimer = new() { Interval = TimeSpan.FromSeconds(30) };
 	private string? _desktopUserAgent;
 	private DownloadManager? _downloadManager;
 	private NotifyIcon? _trayIcon;
@@ -71,6 +74,7 @@ public partial class MainWindow : Window
 		LocationChanged += MainWindow_BoundsChanged;
 		SizeChanged += MainWindow_BoundsChanged;
 		_cacheTimer.Tick += (_, _) => _ = MaybeRunPeriodicCleanupAsync();
+		_saveAsTimer.Tick += (_, _) => ClearPendingSaveAs();
 		_zoomSaveTimer.Tick += (_, __) =>
 		{
 			_zoomSaveTimer.Stop();
@@ -302,7 +306,9 @@ public partial class MainWindow : Window
 			}
 		};
 
-		// Allow downloads; save to user's Downloads folder by default
+		// Explicit file saves from the browser's context menu prompt before DownloadStarting.
+		try { WebView.CoreWebView2.SaveAsUIShowing += CoreWebView2_SaveAsUIShowing; }
+		catch (NotImplementedException) { /* Older runtimes keep their own Save As UI. */ }
 		WebView.CoreWebView2.DownloadStarting += CoreWebView2_DownloadStarting;
 
 		// Apply zoom factor after WebView is initialized
@@ -410,6 +416,7 @@ public partial class MainWindow : Window
 
 			WebView.CoreWebView2.ContextMenuRequested += (_, e) =>
 			{
+				_fileContextMenu = e.ContextMenuTarget.HasLinkUri || e.ContextMenuTarget.HasSourceUri;
 				if (_closing || !_appSettings.DefaultContextMenuEnabled)
 				{
 					e.Handled = true;
@@ -653,6 +660,73 @@ public partial class MainWindow : Window
 		}
 	}
 
+	private string? ChooseDownloadPath(string folder, string suggestedName)
+	{
+		string extension = Path.GetExtension(suggestedName).TrimStart('.');
+		const string allFiles = "All files (*.*)|*.*";
+		var dialog = new Microsoft.Win32.SaveFileDialog
+		{
+			FileName = suggestedName,
+			InitialDirectory = Directory.Exists(folder) ? folder : string.Empty,
+			Filter = extension.Length is > 0 and <= 12 && extension.All(char.IsAsciiLetterOrDigit)
+				? $"{extension.ToUpperInvariant()} file (*.{extension})|*.{extension}|{allFiles}" : allFiles,
+			AddExtension = false,
+			OverwritePrompt = true,
+			RestoreDirectory = true
+		};
+		return dialog.ShowDialog(this) == true && !_closing ? dialog.FileName : null;
+	}
+
+	private void ClearPendingSaveAs()
+	{
+		_saveAsTimer.Stop();
+		_pendingSaveAs?.Dispose();
+		_pendingSaveAs = null;
+	}
+
+	private void ReportDownloadFailure()
+	{
+		if (!_closing)
+			System.Windows.MessageBox.Show(this,
+				"The download could not be saved. Choose a different name or check access to the download folder.",
+				"Download canceled", MessageBoxButton.OK, MessageBoxImage.Warning);
+	}
+
+	private async void CoreWebView2_SaveAsUIShowing(object? sender, CoreWebView2SaveAsUIShowingEventArgs e)
+	{
+		// Leave whole-page saves (including their HTML format selector) to the browser.
+		if (!_fileContextMenu) return;
+		_fileContextMenu = false;
+		using var deferral = e.GetDeferral();
+		await System.Windows.Threading.Dispatcher.Yield();
+		DownloadDestination? destination = null;
+		try
+		{
+			string folder = AppSettings.LoadOrDefault(_appSettings).DefaultDownloadFolder;
+			string name = WebSecurityPolicy.SanitizeDownloadFileName(e.SaveAsFilePath);
+			if (_closing || ChooseDownloadPath(folder, name) is not string path)
+			{
+				e.Cancel = true;
+				return;
+			}
+
+			destination = DownloadDestination.Reserve(path, userSelected: true);
+			e.SaveAsFilePath = destination.FilePath;
+			e.AllowReplace = File.Exists(path); // The owned picker already confirmed replacement.
+			e.SuppressDefaultDialog = true;
+			// The browser may abandon a save without ever raising DownloadStarting.
+			ClearPendingSaveAs();
+			_pendingSaveAs = destination;
+			_saveAsTimer.Start();
+		}
+		catch
+		{
+			destination?.Dispose();
+			e.Cancel = true;
+			ReportDownloadFailure();
+		}
+	}
+
 	private async void CoreWebView2_DownloadStarting(object? sender, CoreWebView2DownloadStartingEventArgs e)
 	{
 		e.Handled = true;
@@ -662,15 +736,26 @@ public partial class MainWindow : Window
 			return;
 		}
 		using var deferral = e.GetDeferral();
+		// Claim only the exact destination chosen for this Save As. Other downloads
+		// must still use a sanitized name and the normal prompt or automatic folder.
+		DownloadDestination? destination = null;
+		if (_pendingSaveAs is { } selected &&
+			string.Equals(selected.FilePath, e.ResultFilePath, StringComparison.OrdinalIgnoreCase))
+		{
+			_saveAsTimer.Stop();
+			destination = selected;
+			_pendingSaveAs = null;
+		}
+
 		// Opening a modal file picker inside a WebView2 callback creates a nested message loop.
 		await System.Windows.Threading.Dispatcher.Yield();
 		if (_closing)
 		{
+			destination?.Dispose();
 			e.Cancel = true;
 			return;
 		}
 
-		DownloadDestination? destination = null;
 		try
 		{
 			var op = e.DownloadOperation;
@@ -678,26 +763,26 @@ public partial class MainWindow : Window
 			string folder = settings.DefaultDownloadFolder;
 			string suggestedName = WebSecurityPolicy.SanitizeDownloadFileName(e.ResultFilePath);
 
-			if (settings.AskWhereToSaveDownloads || DownloadDestination.HasFileInFolderPath(folder))
+			if (destination == null && !settings.AskWhereToSaveDownloads)
 			{
-				var sfd = new Microsoft.Win32.SaveFileDialog
+				try
 				{
-					FileName = suggestedName,
-					InitialDirectory = Directory.Exists(folder) ? folder : string.Empty,
-					AddExtension = false,
-					OverwritePrompt = true
-				};
-				if (sfd.ShowDialog(this) != true || _closing)
+					Directory.CreateDirectory(folder);
+					destination = DownloadDestination.Reserve(Path.Combine(folder, suggestedName), userSelected: false);
+				}
+				catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+				{
+					// A full, disconnected or inaccessible destination needs a new user choice.
+				}
+			}
+			if (destination == null)
+			{
+				if (ChooseDownloadPath(folder, suggestedName) is not string path)
 				{
 					e.Cancel = true;
 					return;
 				}
-				destination = DownloadDestination.Reserve(sfd.FileName, userSelected: true);
-			}
-			else
-			{
-				Directory.CreateDirectory(folder);
-				destination = DownloadDestination.Reserve(Path.Combine(folder, suggestedName), userSelected: false);
+				destination = DownloadDestination.Reserve(path, userSelected: true);
 			}
 
 			e.ResultFilePath = destination.FilePath;
@@ -708,10 +793,7 @@ public partial class MainWindow : Window
 			// A download whose destination cannot be validated must not fall back to an unknown path.
 			destination?.Dispose();
 			e.Cancel = true;
-			if (!_closing)
-				System.Windows.MessageBox.Show(this,
-					"The download could not be saved. Choose a different name or check access to the download folder.",
-					"Download canceled", MessageBoxButton.OK, MessageBoxImage.Warning);
+			ReportDownloadFailure();
 		}
 	}
 
@@ -920,6 +1002,7 @@ public partial class MainWindow : Window
 	protected override void OnClosed(EventArgs e)
 	{
 		DisposeTrayIcon();
+		ClearPendingSaveAs();
 		try { WebView.Dispose(); } catch { }
 		_profileCleanup.Dispose();
 		_sessionHardwareAcceleration?.Dispose();

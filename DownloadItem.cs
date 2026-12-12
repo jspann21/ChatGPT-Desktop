@@ -17,7 +17,15 @@ internal sealed class DownloadItem : INotifyPropertyChanged
 
     public required string FilePath { get; init; }
     public string FileName => Path.GetFileName(FilePath);
-    public string? Folder => Path.GetDirectoryName(FilePath);
+    public string Folder
+    {
+        get
+        {
+            string directory = Path.GetDirectoryName(FilePath) ?? string.Empty;
+            string leaf = Path.GetFileName(directory);
+            return leaf.Length == 0 ? directory : leaf;
+        }
+    }
     public string FileType
     {
         get
@@ -79,7 +87,9 @@ internal sealed class DownloadItem : INotifyPropertyChanged
         _ => CanResume ? "The transfer stopped. Try resuming it." : "Start the download again from the page."
     };
 
-    public string AccessibleStatus => $"{Status} {SizeText} {ErrorText}".TrimEnd();
+    public string AccessibleStatus => CanOpen
+        ? $"{Status} {SizeText} in {Path.GetDirectoryName(FilePath)}"
+        : $"{Status} {SizeText} {ErrorText}".TrimEnd();
 
     internal CoreWebView2DownloadOperation? Operation { get; set; }
 
