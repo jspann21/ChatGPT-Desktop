@@ -72,6 +72,7 @@ namespace ChatGPTDesktop
     public partial class DownloadManager : Window
     {
         public ObservableCollection<DownloadItem> Items { get; } = new();
+        internal bool HasActiveDownloads => Items.Any(item => item.CanCancel);
 
         public DownloadManager()
         {
@@ -93,6 +94,14 @@ namespace ChatGPTDesktop
         }
 
         private void CloseWindow_Click(object sender, RoutedEventArgs e) => Close();
+
+        protected override void OnKeyDown(System.Windows.Input.KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (e.Handled || e.Key != System.Windows.Input.Key.Escape) return;
+            e.Handled = true;
+            Close();
+        }
 
         internal void ClearFinishedDownloads()
         {

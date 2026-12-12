@@ -12,7 +12,7 @@ namespace ChatGPTDesktop
         private const double MinimumSavedWidth = 320;
         private const double MinimumSavedHeight = 300;
         private const double TitleBarHeight = 38;
-        private const double CaptionButtonsWidth = 174;
+        private const double CaptionButtonsWidth = 208;
 
         public double Left { get; set; }
         public double Top { get; set; }

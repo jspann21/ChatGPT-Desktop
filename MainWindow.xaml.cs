@@ -324,10 +324,25 @@ public partial class MainWindow : Window
 	protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
 	{
 		base.OnPreviewKeyDown(e);
-		if (e.Handled || _closing || !_appSettings.KeyboardZoomEnabled) return;
+		if (e.Handled || _closing) return;
+
+		var modifiers = e.KeyboardDevice.Modifiers;
+		if (modifiers == ModifierKeys.Control && e.Key is Key.J or Key.OemComma)
+		{
+			// Let the WebView2 key callback unwind before opening an owned window.
+			e.Handled = true;
+			bool downloads = e.Key == Key.J;
+			if (!e.IsRepeat) _ = Dispatcher.InvokeAsync(() =>
+			{
+				if (_closing || !IsEnabled) return;
+				if (downloads) ShowDownloadManager();
+				else ShowSettingsWindow();
+			});
+			return;
+		}
 
 		// Keep browser accelerators disabled. WebView2 forwards shortcut keys to WPF.
-		var modifiers = e.KeyboardDevice.Modifiers;
+		if (!_appSettings.KeyboardZoomEnabled) return;
 		if (modifiers != ModifierKeys.Control &&
 			!(modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.OemPlus)) return;
 
@@ -703,7 +718,6 @@ public partial class MainWindow : Window
 	private DownloadManager ShowDownloadManager()
 	{
 		_downloadManager ??= new DownloadManager { Owner = this };
-		DownloadsButton.Visibility = Visibility.Visible;
 		if (!_downloadManager.IsVisible)
 		{
 			WindowSettings.FitToWorkArea(_downloadManager);
@@ -780,6 +794,11 @@ public partial class MainWindow : Window
 
 		var menu = new ContextMenuStrip();
 		menu.Items.Add("Open ChatGPT", null, (_, __) => Dispatcher.BeginInvoke(new Action(RestoreFromTray)));
+		menu.Items.Add("Downloads", null, (_, __) => Dispatcher.BeginInvoke(new Action(() =>
+		{
+			RestoreFromTray();
+			if (!_closing) ShowDownloadManager();
+		})));
 		menu.Items.Add("Settings", null, (_, __) => Dispatcher.BeginInvoke(new Action(() =>
 		{
 			RestoreFromTray();
@@ -835,6 +854,22 @@ public partial class MainWindow : Window
 		{
 			e.Cancel = _exitCleanupPending;
 			return;
+		}
+
+		if (_downloadManager?.HasActiveDownloads == true)
+		{
+			if (_isHiddenToTray) RestoreFromTray();
+			if (WindowState == WindowState.Minimized) WindowState = _lastVisibleWindowState;
+			if (System.Windows.MessageBox.Show(this,
+				"Closing this window will stop its active and paused downloads. Close anyway?",
+				"Downloads in progress", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+				MessageBoxResult.No) != MessageBoxResult.Yes)
+			{
+				e.Cancel = true;
+				_restartRequested = false;
+				ShowDownloadManager();
+				return;
+			}
 		}
 
 		_closing = true;

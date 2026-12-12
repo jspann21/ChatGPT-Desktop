@@ -147,8 +147,9 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,3,0,0">
-                    <Button x:Name="DownloadsButton" Width="32" Height="28" Margin="0,0,2,0" Visibility="Collapsed"
-                            ToolTip="Downloads" Click="DownloadsButton_Click"
+                    <Button x:Name="DownloadsButton" Width="32" Height="28" Margin="0,0,2,0"
+                            ToolTip="Downloads (Ctrl+J)" AutomationProperties.Name="Downloads"
+                            AutomationProperties.AcceleratorKey="Ctrl+J" Click="DownloadsButton_Click"
                             Style="{StaticResource TitleBarIconButtonStyle}"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True">
                         <TextBlock Text="&#xE896;" FontFamily="{StaticResource IconFont}" FontSize="13"/>
@@ -160,7 +161,8 @@
                         <TextBlock Text="&#xE718;" FontFamily="{StaticResource IconFont}" FontSize="13"/>
                     </ToggleButton>
                     <Button x:Name="SettingsButton" Width="32" Height="28" Margin="0,0,2,0"
-                            ToolTip="Settings" Click="SettingsButton_Click"
+                            ToolTip="Settings (Ctrl+,)" AutomationProperties.Name="Settings"
+                            AutomationProperties.AcceleratorKey="Ctrl+," Click="SettingsButton_Click"
                             Style="{StaticResource TitleBarIconButtonStyle}"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True">
                         <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="13"/>
