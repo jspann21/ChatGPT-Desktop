@@ -160,7 +160,11 @@ namespace ChatGPTDesktop
             if (RunAtStartup != original.RunAtStartup) current.RunAtStartup = RunAtStartup;
             if (HardwareAccelerationEnabled != original.HardwareAccelerationEnabled) current.HardwareAccelerationEnabled = HardwareAccelerationEnabled;
             if (ReduceActivityWhenMinimized != original.ReduceActivityWhenMinimized) current.ReduceActivityWhenMinimized = ReduceActivityWhenMinimized;
-            if (CacheSizeCapMB != original.CacheSizeCapMB) current.CacheSizeCapMB = CacheSizeCapMB;
+            if (CacheSizeCapMB != original.CacheSizeCapMB)
+            {
+                current.CacheSizeCapMB = CacheSizeCapMB;
+                current.LastCleanupUtc = null;
+            }
             if (PeriodicCleanupDays != original.PeriodicCleanupDays) current.PeriodicCleanupDays = PeriodicCleanupDays;
         }
 

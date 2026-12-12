@@ -51,12 +51,14 @@ public partial class MainWindow : Window
 	private bool _closing;
 	private bool _exitCleanupPending;
 	private bool _restartRequested;
+	private bool _checkingCache;
 	private bool _didShowAfterInit = false;
 	private int _startupNavigationRetryCount;
 	private CancellationTokenSource? _startupNavigationRetryCancellation;
 	private readonly Stopwatch _startupStopwatch = new();
 	private readonly System.Windows.Threading.DispatcherTimer _zoomSaveTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
 	private readonly System.Windows.Threading.DispatcherTimer _windowSettingsSaveTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+	private readonly System.Windows.Threading.DispatcherTimer _cacheTimer = new() { Interval = TimeSpan.FromHours(1) };
 
 	public MainWindow(WindowSettings? savedSettings = null)
 	{
@@ -66,6 +68,7 @@ public partial class MainWindow : Window
 		SourceInitialized += MainWindow_SourceInitialized;
 		LocationChanged += MainWindow_BoundsChanged;
 		SizeChanged += MainWindow_BoundsChanged;
+		_cacheTimer.Tick += (_, _) => _ = MaybeRunPeriodicCleanupAsync();
 		_zoomSaveTimer.Tick += (_, __) =>
 		{
 			_zoomSaveTimer.Stop();
@@ -199,6 +202,7 @@ public partial class MainWindow : Window
 		}
 		if (_closing) return;
 		SetupMinimizeThrottle();
+		_cacheTimer.Start();
 		_ = MaybeRunPeriodicCleanupAsync();
 	}
 
@@ -615,66 +619,41 @@ public partial class MainWindow : Window
 
 	private async Task MaybeRunPeriodicCleanupAsync()
 	{
+		if (_closing || _checkingCache) return;
+		_checkingCache = true;
 		try
 		{
-			var now = DateTime.UtcNow;
-			var last = _appSettings.LastCleanupUtc ?? now.AddDays(-365);
-			if ((now - last).TotalDays >= Math.Max(1, _appSettings.PeriodicCleanupDays))
+			var settings = AppSettings.LoadOrDefault(_appSettings);
+			if (!BrowserCache.IsCheckDue(settings, DateTime.UtcNow)) return;
+
+			var profile = WebView.CoreWebView2.Profile;
+			// Exclude history, cookies and site storage from the HTTP disk cache limit.
+			string cacheDirectory = Path.Combine(profile.ProfilePath, "Cache");
+			long limitBytes = settings.CacheSizeCapMB * 1024L * 1024L;
+			bool overLimit = await Task.Run(() => BrowserCache.ExceedsLimit(cacheDirectory, limitBytes));
+			if (_closing) return;
+
+			// The scan can outlive a settings change or a successful check in another window.
+			var latest = AppSettings.LoadOrDefault(_appSettings);
+			if (latest.CacheSizeCapMB != settings.CacheSizeCapMB ||
+				!BrowserCache.IsCheckDue(latest, DateTime.UtcNow)) return;
+			if (overLimit)
+				await profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache);
+
+			if (_closing) return;
+			var saved = AppSettings.Update(current =>
 			{
-				string userDataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-					PersistentDataFolderName);
-				long cacheSizeCapBytes = Math.Max(64, _appSettings.CacheSizeCapMB) * 1024L * 1024L;
-				long profileSize = await Task.Run(() => GetDirectorySizeUpTo(userDataFolder, cacheSizeCapBytes + 1));
-
-				if (profileSize > cacheSizeCapBytes)
-				{
-					try
-					{
-						await WebView.CoreWebView2.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache);
-					}
-					catch { }
-				}
-
-				if (AppSettings.Update(settings => settings.LastCleanupUtc = now) != null)
-					_appSettings.LastCleanupUtc = now;
-			}
+				if (current.CacheSizeCapMB == settings.CacheSizeCapMB)
+					current.LastCleanupUtc = DateTime.UtcNow;
+			});
+			if (saved != null) _appSettings.LastCleanupUtc = saved.LastCleanupUtc;
 		}
-		catch { }
-	}
-
-	private static long GetDirectorySizeUpTo(string root, long limitBytes)
-	{
-		if (!Directory.Exists(root)) return 0;
-
-		long total = 0;
-		var pending = new System.Collections.Generic.Stack<string>();
-		pending.Push(root);
-
-		while (pending.Count > 0)
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
+			or COMException or NotImplementedException)
 		{
-			string current = pending.Pop();
-
-			try
-			{
-				foreach (string file in Directory.EnumerateFiles(current))
-				{
-					try
-					{
-						total += new FileInfo(file).Length;
-						if (total >= limitBytes) return total;
-					}
-					catch { }
-				}
-
-				foreach (string directory in Directory.EnumerateDirectories(current))
-				{
-					pending.Push(directory);
-				}
-			}
-			catch { }
+			// Leave the timestamp unchanged so the next tick retries failed checks.
 		}
-
-		return total;
+		finally { _checkingCache = false; }
 	}
 
 	private void CoreWebView2_PermissionRequested(object? sender, CoreWebView2PermissionRequestedEventArgs e)
@@ -892,6 +871,7 @@ public partial class MainWindow : Window
 
 		_closing = true;
 		ResetStartupNavigationRecovery();
+		_cacheTimer.Stop();
 		_zoomSaveTimer.Stop();
 		_windowSettingsSaveTimer.Stop();
 		SaveZoomFactor();
