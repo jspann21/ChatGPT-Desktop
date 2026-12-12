@@ -70,7 +70,7 @@ namespace ChatGPTDesktop
             CacheCapText.Text = _settings.CacheSizeCapMB.ToString(CultureInfo.CurrentCulture);
             CleanupDaysText.Text = _settings.PeriodicCleanupDays.ToString(CultureInfo.CurrentCulture);
             CapHint.Text = $"Clear the disk cache if it exceeds this size ({AppSettings.MinCacheSizeMB}–{AppSettings.MaxCacheSizeMB} MB).";
-            DaysHint.Text = $"Check the size every {AppSettings.MinCheckDays}–{AppSettings.MaxCheckDays} days, or on the next launch if overdue.";
+            DaysHint.Text = $"Choose {AppSettings.MinCheckDays}–{AppSettings.MaxCheckDays} days. Overdue checks run at launch.";
             LastCheck.Text = _settings.LastCleanupUtc is DateTime last && last <= DateTime.UtcNow
                 ? $"Last checked {last.ToLocalTime():g}"
                 : "The first cache check is pending.";
@@ -135,6 +135,8 @@ namespace ChatGPTDesktop
         private void ChangeZoom(double value)
         {
             _zoom = AppSettings.ClampZoom(Math.Round(value, 10));
+            // A round trip through the +/- buttons can differ from the browser by a few ulps.
+            if (Math.Abs(_zoom - _settings.ZoomFactor) < 1e-9) _zoom = _settings.ZoomFactor;
             UpdateSaveState();
         }
 
@@ -312,7 +314,7 @@ namespace ChatGPTDesktop
         private async void ClearAllDataNow_Click(object sender, RoutedEventArgs e)
         {
             if (!ActionDialog.Ask(this, "Clear all browsing data?",
-                "This removes cookies, site data, history, cache, saved passwords, autofill and permissions from the shared app profile. " +
+                "This signs you out and removes cookies, site data, history, cache, saved passwords, autofill and permissions from the shared app profile. " +
                 "Downloaded files and chats in your account stay. This page will reload and you may lose unsent text. " +
                 "Close other windows first if you have private chats open there.", "Clear all data", destructive: true))
             {

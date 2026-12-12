@@ -380,7 +380,7 @@
                             <Border Style="{StaticResource Group}">
                                 <StackPanel>
                                     <CheckBox x:Name="PasswordAutosaveCheck" Style="{StaticResource SwitchRow}" Content="Offer to save passwords"
-                                              AutomationProperties.HelpText="Let the embedded browser remember passwords for sign-in."/>
+                                              AutomationProperties.HelpText="Turning this off stops new prompts. The browser can still suggest saved passwords."/>
                                     <Border Style="{StaticResource Rule}"/>
                                     <CheckBox x:Name="GeneralAutofillCheck" Style="{StaticResource SwitchRow}" Content="Autofill forms"
                                               AutomationProperties.HelpText="Save and suggest form details such as names and addresses."/>
@@ -398,7 +398,7 @@
                                                 AutomationProperties.Name="Clear all browsing data"/>
                                         <StackPanel Style="{StaticResource ValueLabel}">
                                             <TextBlock Style="{StaticResource Label}" Text="Clear all browsing data"/>
-                                            <TextBlock Style="{StaticResource Detail}" Text="Includes saved passwords and form details. Keeps your downloads and chats in your account."/>
+                                            <TextBlock Style="{StaticResource Detail}" Text="Clears local passwords and form details too. Downloaded files and chats in your account stay."/>
                                         </StackPanel>
                                     </DockPanel>
                                 </StackPanel>

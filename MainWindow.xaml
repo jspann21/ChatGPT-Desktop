@@ -18,6 +18,7 @@
         <!-- Title bar button styles (local to avoid global side effects) -->
         <Style x:Key="TitleBarIconButtonStyle" TargetType="Button">
             <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource DialogFocus}"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="{DynamicResource ColorTextBrush}"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
@@ -66,6 +67,8 @@
         </Style>
 
         <Style x:Key="TitleBarToggleStyle" TargetType="ToggleButton">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource DialogFocus}"/>
+            <Setter Property="ToolTip" Value="Pin on top"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="{DynamicResource ColorTextBrush}"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
@@ -93,6 +96,7 @@
                                 <Setter TargetName="Root" Property="Opacity" Value="0.9"/>
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
+                                <Setter Property="ToolTip" Value="Unpin from top"/>
                                 <Setter TargetName="Root" Property="Background" Value="#18332C"/>
                                 <Setter Property="Foreground" Value="{DynamicResource ColorAccentBrush}"/>
                                 <Trigger.EnterActions>
@@ -155,7 +159,7 @@
                         <TextBlock Text="&#xE896;" FontFamily="{StaticResource IconFont}" FontSize="13"/>
                     </Button>
                     <ToggleButton x:Name="PinButton" Width="32" Height="28" Margin="0,0,2,0"
-                                  ToolTip="Pin on top" AutomationProperties.Name="Pin on top" Click="PinButton_Click"
+                                  AutomationProperties.Name="Always on top" Click="PinButton_Click"
                                   Style="{StaticResource TitleBarToggleStyle}"
                                   shell:WindowChrome.IsHitTestVisibleInChrome="True">
                         <TextBlock Text="&#xE718;" FontFamily="{StaticResource IconFont}" FontSize="13"/>
