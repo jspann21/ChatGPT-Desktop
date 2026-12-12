@@ -14,16 +14,17 @@ namespace ChatGPTDesktop
     {
         private readonly AppSettings _settings;
         private readonly MainWindow _main;
-        private readonly bool _launchAtSignInAtOpen;
         private const string StartupKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string StartupValue = "ChatGPTDesktop";
 
         public SettingsWindow(MainWindow main, AppSettings settings)
         {
             InitializeComponent();
-            _settings = settings;
+            // Compare edits with the values actually shown, even if the Windows
+            // startup entry changed independently of the preferences file.
+            _settings = settings.Copy();
+            _settings.RunAtStartup = IsStartupRegistered(settings.RunAtStartup);
             _main = main;
-            _launchAtSignInAtOpen = IsStartupRegistered(settings.RunAtStartup);
             SourceInitialized += (_, _) => NativeWindowStyle.Apply(this);
             LoadIntoUi();
         }
@@ -67,7 +68,7 @@ namespace ChatGPTDesktop
             DefaultContextMenuCheck.IsChecked = _settings.DefaultContextMenuEnabled;
             ResizableWindowCheck.IsChecked = _settings.ResizableWindow;
             MinimizeToTrayCheck.IsChecked = _settings.MinimizeToTray;
-            RunAtStartupCheck.IsChecked = _launchAtSignInAtOpen;
+            RunAtStartupCheck.IsChecked = _settings.RunAtStartup;
 
             HardwareAccelerationCheck.IsChecked = _settings.HardwareAccelerationEnabled;
             ReduceActivityWhenMinimizedCheck.IsChecked = _settings.ReduceActivityWhenMinimized;
@@ -120,10 +121,10 @@ namespace ChatGPTDesktop
             }
 
             // A save in another copy of the app must not silently redirect the startup entry.
-            if (edited.RunAtStartup != _launchAtSignInAtOpen && !TrySetStartupRegistration(edited.RunAtStartup))
+            if (edited.RunAtStartup != _settings.RunAtStartup && !TrySetStartupRegistration(edited.RunAtStartup))
             {
-                saved.RunAtStartup = _launchAtSignInAtOpen;
-                AppSettings.Update(current => current.RunAtStartup = _launchAtSignInAtOpen);
+                saved.RunAtStartup = _settings.RunAtStartup;
+                AppSettings.Update(current => current.RunAtStartup = _settings.RunAtStartup);
                 System.Windows.MessageBox.Show(this,
                     "Windows could not change Launch at sign-in. Your other settings were saved.",
                     "Launch at sign-in", MessageBoxButton.OK, MessageBoxImage.Warning);
