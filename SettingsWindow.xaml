@@ -24,7 +24,6 @@
 
     <Window.Resources>
         <SolidColorBrush x:Key="SettingsSurface" Color="#151819"/>
-        <SolidColorBrush x:Key="SettingsSurfaceHover" Color="#1A1E1F"/>
         <SolidColorBrush x:Key="SettingsBorder" Color="#292D2F"/>
         <SolidColorBrush x:Key="SettingsText" Color="#F3F4F4"/>
         <SolidColorBrush x:Key="SettingsMuted" Color="#92999B"/>
