@@ -6,6 +6,7 @@ namespace ChatGPTDesktop;
 
 internal static class WebSecurityPolicy
 {
+    private const int MaximumDownloadNameLength = 180;
     private static readonly string[] TrustedDomains = ["chatgpt.com", "openai.com"];
     private static readonly HashSet<string> PotentiallyExecutableExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -18,9 +19,10 @@ internal static class WebSecurityPolicy
     };
     private static readonly HashSet<string> ReservedWindowsFileNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        "CON", "PRN", "AUX", "NUL",
+        "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
         "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+        "COM¹", "COM²", "COM³", "LPT¹", "LPT²", "LPT³"
     };
 
     public static bool IsTrustedHttpsUri(string? value) =>
@@ -76,19 +78,30 @@ internal static class WebSecurityPolicy
         }
 
         fileName = fileName.Trim().TrimEnd('.', ' ');
-        if (ReservedWindowsFileNames.Contains(Path.GetFileNameWithoutExtension(fileName)))
+        if (fileName.Length == 0) return "download";
+
+        // Windows checks device names before the first dot, even with multiple extensions.
+        int dot = fileName.IndexOf('.');
+        string deviceName = (dot < 0 ? fileName : fileName[..dot]).TrimEnd(' ');
+        if (ReservedWindowsFileNames.Contains(deviceName))
         {
             fileName = '_' + fileName;
         }
 
-        if (fileName.Length > 180)
-        {
-            string extension = Path.GetExtension(fileName);
-            int stemLength = Math.Max(1, 180 - extension.Length);
-            fileName = fileName[..stemLength] + extension;
-        }
+        if (fileName.Length <= MaximumDownloadNameLength) return fileName;
 
-        return string.IsNullOrWhiteSpace(fileName) ? "download" : fileName;
+        string extension = Path.GetExtension(fileName);
+        string stem = Path.GetFileNameWithoutExtension(fileName);
+        // Preserve the real extension when it fits. Never expose an earlier extension
+        // by simply dropping an oversized suffix.
+        if (extension.Length > MaximumDownloadNameLength - "download".Length)
+            extension = ".download";
+        int length = Math.Min(stem.Length, MaximumDownloadNameLength - extension.Length);
+        if (length > 0 && char.IsHighSurrogate(stem[length - 1])) length--;
+        stem = stem[..length].TrimEnd('.', ' ');
+        if (stem.Length == 0) stem = "download";
+        if (ReservedWindowsFileNames.Contains(stem)) stem = '_' + stem;
+        return stem + extension;
     }
 
     private static bool TryCreateAbsoluteUri(string? value, out Uri? uri)
