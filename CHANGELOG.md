@@ -5,6 +5,7 @@
 ### Fixed
 
 - Saving preferences in one window preserves unrelated changes from other windows. Failed saves leave the running settings intact.
+- Ctrl+Tab and Ctrl+Shift+Tab move between Settings pages without crashing the app. The selected page's controls are available to screen readers.
 - Closing or restarting waits for pending browser data removal. Clearing all data reloads the current page and removes finished entries from its download list.
 - Automatic downloads avoid names already in use by another window. Invalid saved folders trigger a prompt, and long filenames retain complete Unicode characters.
 - The Downloads button reopens paused transfers. Actions follow the selected transfer's state.

@@ -66,16 +66,17 @@
             </Setter>
         </Style>
 
-        <Style x:Key="NavItem" TargetType="RadioButton">
-            <Setter Property="Height" Value="44"/>
-            <Setter Property="Margin" Value="10,2"/>
+        <Style x:Key="NavItem" TargetType="TabItem">
+            <Setter Property="Height" Value="48"/>
+            <Setter Property="Margin" Value="0"/>
             <Setter Property="Padding" Value="12,0"/>
             <Setter Property="Foreground" Value="#A7ADAF"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="Root" Background="Transparent" CornerRadius="9" Padding="{TemplateBinding Padding}">
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="Root" Background="Transparent" CornerRadius="9"
+                                Margin="10,2" Padding="{TemplateBinding Padding}">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="22"/>
@@ -88,6 +89,7 @@
                                            Foreground="{TemplateBinding Foreground}"
                                            VerticalAlignment="Center"/>
                                 <ContentPresenter Grid.Column="1" Margin="10,0,0,0"
+                                                  ContentSource="Header"
                                                   VerticalAlignment="Center"
                                                   TextElement.FontSize="13"
                                                   TextElement.FontWeight="SemiBold"/>
@@ -98,7 +100,7 @@
                                 <Setter TargetName="Root" Property="Background" Value="#191C1D"/>
                                 <Setter Property="Foreground" Value="#E6E8E8"/>
                             </Trigger>
-                            <Trigger Property="IsChecked" Value="True">
+                            <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Root" Property="Background" Value="#182522"/>
                                 <Setter Property="Foreground" Value="{StaticResource SettingsAccent}"/>
                             </Trigger>
@@ -289,17 +291,51 @@
             <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
 
-        <Style x:Key="ContentOnlyTabs" TargetType="TabControl">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="TabControl">
-                        <ContentPresenter ContentSource="SelectedContent"/>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
+        <!-- Generate real tab headers so keyboard navigation and accessibility share the sidebar. -->
+        <ControlTemplate x:Key="SettingsTabLayout" TargetType="TabControl">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="226"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Background="#101213" BorderBrush="#242829" BorderThickness="0,0,1,0">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="PREFERENCES" Margin="22,22,0,9" Foreground="#687073"
+                                   FontSize="10" FontWeight="Bold"/>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                            <TabPanel IsItemsHost="True" KeyboardNavigation.TabNavigation="Once"
+                                      KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                        </ScrollViewer>
+                        <Border Grid.Row="2" Margin="14,0,14,16" Padding="12" Background="#151819" CornerRadius="9">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="28"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Width="24" Height="24" CornerRadius="12" Background="#18332C">
+                                    <TextBlock Text="&#xE73E;" Style="{StaticResource IconText}" FontSize="12"
+                                               Foreground="{StaticResource SettingsAccent}"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                                    <TextBlock Text="ChatGPT Desktop" Foreground="#DADDDD" FontSize="11" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Native Windows client" Foreground="#747C7E" FontSize="10" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Border>
+
+                <ContentPresenter x:Name="PART_SelectedContentHost" Grid.Column="1"
+                                  ContentSource="SelectedContent"/>
+            </Grid>
+        </ControlTemplate>
     </Window.Resources>
 
     <Border BorderBrush="#303435" BorderThickness="1" Background="#0C0E0F">
@@ -328,58 +364,11 @@
                 </Grid>
             </Border>
 
-            <Grid Grid.Row="1">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="226"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-
-                <Border Grid.Column="0" Background="#101213" BorderBrush="#242829" BorderThickness="0,0,1,0">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
-                        <TextBlock Text="PREFERENCES" Margin="22,22,0,9" Foreground="#687073"
-                                   FontSize="10" FontWeight="Bold"/>
-                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <StackPanel>
-                                <RadioButton x:Name="GeneralNav" Uid="0" Style="{StaticResource NavItem}" Tag="&#xE713;"
-                                             Content="General" GroupName="SettingsNavigation" IsChecked="True"
-                                             Checked="Navigation_Checked"/>
-                                <RadioButton x:Name="DownloadsNav" Uid="1" Style="{StaticResource NavItem}" Tag="&#xE896;"
-                                             Content="Downloads" GroupName="SettingsNavigation"
-                                             Checked="Navigation_Checked"/>
-                                <RadioButton Uid="2" Style="{StaticResource NavItem}" Tag="&#xE72E;"
-                                             Content="Privacy &amp; security" GroupName="SettingsNavigation"
-                                             Checked="Navigation_Checked"/>
-                                <RadioButton x:Name="StorageNav" Uid="3" Style="{StaticResource NavItem}" Tag="&#xE950;"
-                                             Content="Storage &amp; performance" GroupName="SettingsNavigation"
-                                             Checked="Navigation_Checked"/>
-                            </StackPanel>
-                        </ScrollViewer>
-                        <Border Grid.Row="2" Margin="14,0,14,16" Padding="12" Background="#151819" CornerRadius="9">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="28"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <Border Width="24" Height="24" CornerRadius="12" Background="#18332C">
-                                    <TextBlock Text="&#xE73E;" Style="{StaticResource IconText}" FontSize="12"
-                                               Foreground="{StaticResource SettingsAccent}"/>
-                                </Border>
-                                <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                                    <TextBlock Text="ChatGPT Desktop" Foreground="#DADDDD" FontSize="11" FontWeight="SemiBold"/>
-                                    <TextBlock Text="Native Windows client" Foreground="#747C7E" FontSize="10" Margin="0,2,0,0"/>
-                                </StackPanel>
-                            </Grid>
-                        </Border>
-                    </Grid>
-                </Border>
-
-                <TabControl x:Name="SettingsTabs" Grid.Column="1" Style="{StaticResource ContentOnlyTabs}" SelectedIndex="0">
-                    <TabItem>
+            <TabControl x:Name="SettingsTabs" Grid.Row="1" TabStripPlacement="Left" SelectedIndex="0"
+                        Template="{StaticResource SettingsTabLayout}" ItemContainerStyle="{StaticResource NavItem}"
+                        SelectionChanged="SettingsTabs_SelectionChanged">
+                <TabControl.Items>
+                    <TabItem Header="General" Tag="&#xE713;">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel Margin="36,26,36,32" MaxWidth="720" HorizontalAlignment="Stretch">
                                 <TextBlock Style="{StaticResource PageTitle}" Text="General"/>
@@ -451,7 +440,7 @@
                         </ScrollViewer>
                     </TabItem>
 
-                    <TabItem>
+                    <TabItem x:Name="DownloadsTab" Header="Downloads" Tag="&#xE896;">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel Margin="36,26,36,32" MaxWidth="720" HorizontalAlignment="Stretch">
                                 <TextBlock Style="{StaticResource PageTitle}" Text="Downloads"/>
@@ -502,7 +491,7 @@
                         </ScrollViewer>
                     </TabItem>
 
-                    <TabItem>
+                    <TabItem Header="Privacy &amp; security" Tag="&#xE72E;">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel Margin="36,26,36,32" MaxWidth="720" HorizontalAlignment="Stretch">
                                 <TextBlock Style="{StaticResource PageTitle}" Text="Privacy &amp; security"/>
@@ -560,7 +549,7 @@
                         </ScrollViewer>
                     </TabItem>
 
-                    <TabItem>
+                    <TabItem x:Name="StorageTab" Header="Storage &amp; performance" Tag="&#xE950;">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel Margin="36,26,36,32" MaxWidth="720" HorizontalAlignment="Stretch">
                                 <TextBlock Style="{StaticResource PageTitle}" Text="Storage &amp; performance"/>
@@ -643,8 +632,8 @@
                             </StackPanel>
                         </ScrollViewer>
                     </TabItem>
-                </TabControl>
-            </Grid>
+                </TabControl.Items>
+            </TabControl>
 
             <Border Grid.Row="2" Background="#101213" BorderBrush="#242829" BorderThickness="0,1,0,0">
                 <Grid Margin="226,0,0,0">

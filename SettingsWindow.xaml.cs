@@ -2,11 +2,11 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
-using RadioButton = System.Windows.Controls.RadioButton;
 
 namespace ChatGPTDesktop
 {
@@ -29,16 +29,10 @@ namespace ChatGPTDesktop
             LoadIntoUi();
         }
 
-        private void Navigation_Checked(object sender, RoutedEventArgs e)
+        private void SettingsTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (SettingsTabs is null || sender is not RadioButton item ||
-                !int.TryParse(item.Uid, out int pageIndex))
-            {
-                return;
-            }
-
-            SettingsTabs.SelectedIndex = pageIndex;
-            if (!IsLoaded || SettingsTabs.SelectedContent is not FrameworkElement page) return;
+            if (!IsLoaded || e.OriginalSource != SettingsTabs ||
+                SettingsTabs.SelectedContent is not FrameworkElement page) return;
 
             page.Opacity = 0;
             page.RenderTransform = new TranslateTransform(0, 8);
@@ -81,17 +75,17 @@ namespace ChatGPTDesktop
             string? folder = AppSettings.NormalizeDownloadFolder(DownloadFolderText.Text);
             if (folder == null || File.Exists(folder))
             {
-                ShowInputError(DownloadsNav, DownloadFolderText, "Enter a full folder path or choose Browse.");
+                ShowInputError(DownloadsTab, DownloadFolderText, "Enter a full folder path or choose Browse.");
                 return;
             }
             if (!int.TryParse(CacheCapText.Text, out int cap) || cap is < 64 or > 4096)
             {
-                ShowInputError(StorageNav, CacheCapText, "Enter a cache limit from 64 to 4096 MB.");
+                ShowInputError(StorageTab, CacheCapText, "Enter a cache limit from 64 to 4096 MB.");
                 return;
             }
             if (!int.TryParse(CleanupDaysText.Text, out int days) || days is < 1 or > 180)
             {
-                ShowInputError(StorageNav, CleanupDaysText, "Enter a cleanup interval from 1 to 180 days.");
+                ShowInputError(StorageTab, CleanupDaysText, "Enter a cleanup interval from 1 to 180 days.");
                 return;
             }
 
@@ -203,9 +197,9 @@ namespace ChatGPTDesktop
             catch { return false; }
         }
 
-        private void ShowInputError(RadioButton page, System.Windows.Controls.TextBox field, string message)
+        private void ShowInputError(TabItem page, System.Windows.Controls.TextBox field, string message)
         {
-            page.IsChecked = true;
+            page.IsSelected = true;
             SaveHint.Text = message;
             field.Focus();
             field.SelectAll();
