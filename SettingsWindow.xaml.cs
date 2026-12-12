@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using Microsoft.Web.WebView2.Core;
+using Microsoft.Win32;
 using Button = System.Windows.Controls.Button;
 using RadioButton = System.Windows.Controls.RadioButton;
 
@@ -13,12 +14,16 @@ namespace ChatGPTDesktop
     {
         private readonly AppSettings _settings;
         private readonly MainWindow _main;
+        private readonly bool _launchAtSignInAtOpen;
+        private const string StartupKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        private const string StartupValue = "ChatGPTDesktop";
 
         public SettingsWindow(MainWindow main, AppSettings settings)
         {
             InitializeComponent();
             _settings = settings;
             _main = main;
+            _launchAtSignInAtOpen = IsStartupRegistered(settings.RunAtStartup);
             SourceInitialized += (_, _) => NativeWindowStyle.Apply(this);
             LoadIntoUi();
         }
@@ -62,7 +67,7 @@ namespace ChatGPTDesktop
             DefaultContextMenuCheck.IsChecked = _settings.DefaultContextMenuEnabled;
             ResizableWindowCheck.IsChecked = _settings.ResizableWindow;
             MinimizeToTrayCheck.IsChecked = _settings.MinimizeToTray;
-            RunAtStartupCheck.IsChecked = _settings.RunAtStartup;
+            RunAtStartupCheck.IsChecked = _launchAtSignInAtOpen;
 
             HardwareAccelerationCheck.IsChecked = _settings.HardwareAccelerationEnabled;
             ReduceActivityWhenMinimizedCheck.IsChecked = _settings.ReduceActivityWhenMinimized;
@@ -115,7 +120,16 @@ namespace ChatGPTDesktop
                 return;
             }
 
-            // Apply selected settings to main window immediately where possible
+            // A save in another copy of the app must not silently redirect the startup entry.
+            if (edited.RunAtStartup != _launchAtSignInAtOpen && !TrySetStartupRegistration(edited.RunAtStartup))
+            {
+                saved.RunAtStartup = _launchAtSignInAtOpen;
+                AppSettings.Update(current => current.RunAtStartup = _launchAtSignInAtOpen);
+                System.Windows.MessageBox.Show(this,
+                    "Windows could not change Launch at sign-in. Your other settings were saved.",
+                    "Launch at sign-in", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+
             _main.ApplySettings(saved);
 
             if (edited.HardwareAccelerationEnabled != _settings.HardwareAccelerationEnabled)
@@ -136,6 +150,36 @@ namespace ChatGPTDesktop
             }
 
             DialogResult = true;
+        }
+
+        private static bool IsStartupRegistered(bool fallback)
+        {
+            try
+            {
+                using var key = Registry.CurrentUser.OpenSubKey(StartupKey);
+                return key?.GetValue(StartupValue) is string command && !string.IsNullOrWhiteSpace(command);
+            }
+            catch { return fallback; }
+        }
+
+        private static bool TrySetStartupRegistration(bool enabled)
+        {
+            try
+            {
+                if (enabled)
+                {
+                    if (string.IsNullOrWhiteSpace(Environment.ProcessPath)) return false;
+                    using var key = Registry.CurrentUser.CreateSubKey(StartupKey);
+                    key.SetValue(StartupValue, $"\"{Environment.ProcessPath}\"");
+                }
+                else
+                {
+                    using var key = Registry.CurrentUser.OpenSubKey(StartupKey, writable: true);
+                    key?.DeleteValue(StartupValue, throwOnMissingValue: false);
+                }
+                return true;
+            }
+            catch { return false; }
         }
 
         private void ShowInputError(RadioButton page, System.Windows.Controls.TextBox field, string message)

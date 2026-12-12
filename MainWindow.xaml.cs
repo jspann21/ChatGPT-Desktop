@@ -7,7 +7,6 @@ using System.Windows.Controls.Primitives;
 using Microsoft.Web.WebView2.Core;
 using System.Windows.Forms;
 using System.Diagnostics;
-using Microsoft.Win32;
 using System.Threading;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -976,25 +975,6 @@ public partial class MainWindow : Window
 			_ = UpdateBrowserActivityAsync();
 			_ = MaybeRunPeriodicCleanupAsync();
 
-			// Run at startup: register/unregister in HKCU\Software\Microsoft\Windows\CurrentVersion\Run
-			try
-			{
-				const string runKey = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-				using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(runKey, writable: true);
-				var exePath = Environment.ProcessPath ?? string.Empty;
-				if (settings.RunAtStartup)
-				{
-					if (!string.IsNullOrWhiteSpace(exePath))
-					{
-						key?.SetValue("ChatGPTDesktop", '"' + exePath + '"');
-					}
-				}
-				else
-				{
-					key?.DeleteValue("ChatGPTDesktop", false);
-				}
-			}
-			catch { }
 		}
 		catch { }
 	}
