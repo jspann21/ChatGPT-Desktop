@@ -577,7 +577,16 @@ public partial class MainWindow : Window
 		await _profileCleanup.WaitAsync();
 		try
 		{
-			await WebView.CoreWebView2.Profile.ClearBrowsingDataAsync(kinds);
+			// Settings can be opened from the title bar before the first page loads.
+			if (WebView.CoreWebView2 == null)
+				await (_webViewInitialization ??= InitializeWebViewAsync());
+			var browser = WebView.CoreWebView2 ?? throw new InvalidOperationException("Browser unavailable.");
+			if (_closing)
+			{
+				Hide();
+				try { browser.Stop(); } catch { }
+			}
+			await browser.Profile.ClearBrowsingDataAsync(kinds);
 			if (kinds == CoreWebView2BrowsingDataKinds.AllProfile && !_closing)
 			{
 				_downloadManager?.ClearFinishedDownloads();
@@ -841,11 +850,6 @@ public partial class MainWindow : Window
 				return;
 			}
 
-			if (WebView.CoreWebView2 == null)
-				await (_webViewInitialization ??= InitializeWebViewAsync());
-			var browser = WebView.CoreWebView2 ?? throw new InvalidOperationException("Browser unavailable.");
-			Hide();
-			try { browser.Stop(); } catch { }
 			await ClearBrowsingDataAsync(ExitBrowsingDataKinds);
 		}
 		catch

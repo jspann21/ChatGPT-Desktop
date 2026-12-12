@@ -204,9 +204,9 @@
         <wv2:WebView2CompositionControl x:Name="WebView" Grid.Row="1"
                                         DefaultBackgroundColor="#0F1011"/>
 
-        <!-- The startup experience lives in the real window so launch never creates a second surface. -->
+        <!-- Keep window controls available even if the first page takes a long time to load. -->
         <Border x:Name="StartupOverlay"
-                Grid.RowSpan="2"
+                Grid.Row="1"
                 Background="#0F1011">
             <Border.Triggers>
                 <EventTrigger RoutedEvent="Loaded">
