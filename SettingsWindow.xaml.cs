@@ -98,7 +98,6 @@ namespace ChatGPTDesktop
             edited.DefaultDownloadFolder = folder;
             edited.AskWhereToSaveDownloads = AskWhereToSaveCheck.IsChecked == true;
             edited.OpenFolderWhenDone = OpenFolderWhenDoneCheck.IsChecked == true;
-            edited.Theme = AppTheme.Dark;
             edited.UserAgent = UserAgentCombo.SelectedIndex == 1 ? UserAgentMode.Mobile : UserAgentMode.Desktop;
             edited.DefaultContextMenuEnabled = DefaultContextMenuCheck.IsChecked == true;
             edited.ResizableWindow = ResizableWindowCheck.IsChecked == true;
@@ -109,14 +108,15 @@ namespace ChatGPTDesktop
             edited.CacheSizeCapMB = cap;
             edited.PeriodicCleanupDays = days;
 
-            if (!edited.Save())
+            var saved = AppSettings.Update(current => edited.ApplyEditsTo(current, _settings));
+            if (saved == null)
             {
                 SaveHint.Text = "Settings could not be saved. Check access to your Local AppData folder.";
                 return;
             }
 
             // Apply selected settings to main window immediately where possible
-            _main.ApplySettings(edited);
+            _main.ApplySettings(saved);
 
             if (edited.HardwareAccelerationEnabled != _settings.HardwareAccelerationEnabled)
             {

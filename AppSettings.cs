@@ -1,7 +1,7 @@
 using System;
 using System.IO;
-using System.Text;
 using System.Text.Json;
+using System.Threading;
 
 namespace ChatGPTDesktop
 {
@@ -21,13 +21,11 @@ namespace ChatGPTDesktop
     public class AppSettings
     {
         internal const int CurrentSettingsVersion = 2;
-        private const long MaximumSettingsFileBytes = 1024 * 1024;
 
         public int SettingsVersion { get; set; } = CurrentSettingsVersion;
         public bool EnablePasswordAutosave { get; set; } = false;
         public bool EnableGeneralAutofill { get; set; } = false;
         public bool ClearBrowsingDataOnExit { get; set; } = false;
-        // PIN settings removed per design update
 
         public bool AskWhereToSaveDownloads { get; set; } = true;
         public string DefaultDownloadFolder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
@@ -76,28 +74,24 @@ namespace ChatGPTDesktop
             try
             {
                 EnsureSettingsDirectory(settingsFilePath, secureDirectory);
-                if (File.Exists(settingsFilePath))
-                {
-                    if (new FileInfo(settingsFilePath).Length > MaximumSettingsFileBytes)
-                    {
-                        return new AppSettings();
-                    }
-
-                    var json = File.ReadAllText(settingsFilePath);
-                    int storedSettingsVersion = GetStoredSettingsVersion(json);
-                    var loaded = JsonSerializer.Deserialize<AppSettings>(json);
-                    if (loaded != null)
-                    {
-                        // Property initializers provide current defaults for new settings. Restore the
-                        // serialized schema version so missing/legacy files still receive migrations.
-                        loaded.SettingsVersion = storedSettingsVersion;
-                        loaded.Normalize(applyMigrations: true);
-                        return loaded;
-                    }
-                }
+                return ReadSettings(settingsFilePath);
             }
-            catch { }
-            return new AppSettings();
+            catch { return new AppSettings(); }
+        }
+
+        private static AppSettings ReadSettings(string path)
+        {
+            if (SettingsFile.Read(path) is not string json) return new AppSettings();
+            try
+            {
+                var loaded = JsonSerializer.Deserialize<AppSettings>(json);
+                if (loaded == null) return new AppSettings();
+                // A missing version must still receive migrations despite the property initializer.
+                loaded.SettingsVersion = GetStoredSettingsVersion(json);
+                loaded.Normalize(applyMigrations: true);
+                return loaded;
+            }
+            catch (JsonException) { return new AppSettings(); }
         }
 
         private static int GetStoredSettingsVersion(string json)
@@ -110,30 +104,67 @@ namespace ChatGPTDesktop
                 : 0;
         }
 
-        public bool Save() => SaveToFile(SettingsFilePath, secureDirectory: true);
+        // Each window runs in its own process. Keep the read, edit and replacement together
+        // so a zoom change or cleanup cannot roll back preferences saved by a different window.
+        internal static AppSettings? Update(Action<AppSettings> edit) =>
+            UpdateFile(SettingsFilePath, secureDirectory: true, current =>
+            {
+                edit(current);
+                return current;
+            });
 
-        internal bool SaveToFile(string settingsFilePath) =>
-            SaveToFile(settingsFilePath, secureDirectory: false);
-
-        private bool SaveToFile(string settingsFilePath, bool secureDirectory)
+        private static AppSettings? UpdateFile(string path, bool secureDirectory, Func<AppSettings, AppSettings> edit)
         {
             try
             {
-                Normalize(applyMigrations: false);
-                EnsureSettingsDirectory(settingsFilePath, secureDirectory);
-                var json = JsonSerializer.Serialize(this, WriteOptions);
-                if (File.Exists(settingsFilePath) && File.ReadAllText(settingsFilePath) == json)
+                using var mutex = new Mutex("ChatGPTDesktop.AppSettings",
+                    new NamedWaitHandleOptions { CurrentUserOnly = true, CurrentSessionOnly = false });
+                try
                 {
-                    return true;
+                    if (!mutex.WaitOne(TimeSpan.FromSeconds(2))) return null;
+                }
+                catch (AbandonedMutexException)
+                {
+                    // The previous owner exited. We now own the lock and can read the last atomic write.
                 }
 
-                string temporaryPath = settingsFilePath + ".tmp";
-                File.WriteAllText(temporaryPath, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-                File.Move(temporaryPath, settingsFilePath, overwrite: true);
-                return true;
+                try
+                {
+                    EnsureSettingsDirectory(path, secureDirectory);
+                    var current = edit(ReadSettings(path));
+                    current.Normalize(applyMigrations: false);
+                    SettingsFile.Write(path, JsonSerializer.Serialize(current, WriteOptions));
+                    return current;
+                }
+                finally { mutex.ReleaseMutex(); }
             }
-            catch { return false; }
+            catch { return null; }
         }
+
+        internal void ApplyEditsTo(AppSettings current, AppSettings original)
+        {
+            // Only controls changed since the dialog opened should win over concurrent edits.
+            if (EnablePasswordAutosave != original.EnablePasswordAutosave) current.EnablePasswordAutosave = EnablePasswordAutosave;
+            if (EnableGeneralAutofill != original.EnableGeneralAutofill) current.EnableGeneralAutofill = EnableGeneralAutofill;
+            if (ClearBrowsingDataOnExit != original.ClearBrowsingDataOnExit) current.ClearBrowsingDataOnExit = ClearBrowsingDataOnExit;
+            if (DefaultDownloadFolder != original.DefaultDownloadFolder) current.DefaultDownloadFolder = DefaultDownloadFolder;
+            if (AskWhereToSaveDownloads != original.AskWhereToSaveDownloads) current.AskWhereToSaveDownloads = AskWhereToSaveDownloads;
+            if (OpenFolderWhenDone != original.OpenFolderWhenDone) current.OpenFolderWhenDone = OpenFolderWhenDone;
+            if (UserAgent != original.UserAgent) current.UserAgent = UserAgent;
+            if (DefaultContextMenuEnabled != original.DefaultContextMenuEnabled) current.DefaultContextMenuEnabled = DefaultContextMenuEnabled;
+            if (ResizableWindow != original.ResizableWindow) current.ResizableWindow = ResizableWindow;
+            if (MinimizeToTray != original.MinimizeToTray) current.MinimizeToTray = MinimizeToTray;
+            if (RunAtStartup != original.RunAtStartup) current.RunAtStartup = RunAtStartup;
+            if (HardwareAccelerationEnabled != original.HardwareAccelerationEnabled) current.HardwareAccelerationEnabled = HardwareAccelerationEnabled;
+            if (ReduceActivityWhenMinimized != original.ReduceActivityWhenMinimized) current.ReduceActivityWhenMinimized = ReduceActivityWhenMinimized;
+            if (CacheSizeCapMB != original.CacheSizeCapMB) current.CacheSizeCapMB = CacheSizeCapMB;
+            if (PeriodicCleanupDays != original.PeriodicCleanupDays) current.PeriodicCleanupDays = PeriodicCleanupDays;
+        }
+
+        public bool Save() => UpdateFile(SettingsFilePath, secureDirectory: true, _ => this) != null;
+
+        internal bool SaveToFile(string settingsFilePath) =>
+            UpdateFile(settingsFilePath, secureDirectory: false, _ => this) != null;
 
         private static void EnsureSettingsDirectory(string settingsFilePath, bool secureDirectory)
         {

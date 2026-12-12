@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Text;
 using System.Text.Json;
 using System.Windows;
 
@@ -10,7 +9,6 @@ namespace ChatGPTDesktop
     {
         private const double MinimumSavedWidth = 320;
         private const double MinimumSavedHeight = 300;
-        private const long MaximumSettingsFileBytes = 1024 * 1024;
 
         public double Left { get; set; }
         public double Top { get; set; }
@@ -34,10 +32,8 @@ namespace ChatGPTDesktop
             try
             {
                 LocalDataSecurity.EnsurePrivateDirectory(SettingsDirectoryPath);
-                if (File.Exists(SettingsFilePath))
+                if (SettingsFile.Read(SettingsFilePath) is string json)
                 {
-                    if (new FileInfo(SettingsFilePath).Length > MaximumSettingsFileBytes) return null;
-                    string json = File.ReadAllText(SettingsFilePath);
                     var settings = JsonSerializer.Deserialize<WindowSettings>(json);
                     
                     // Reject minimized metrics, corrupt values, and fully off-screen windows.
@@ -63,15 +59,7 @@ namespace ChatGPTDesktop
 
                 LocalDataSecurity.EnsurePrivateDirectory(SettingsDirectoryPath);
 
-                string json = JsonSerializer.Serialize(settings, WriteOptions);
-                if (File.Exists(SettingsFilePath) && File.ReadAllText(SettingsFilePath) == json)
-                {
-                    return;
-                }
-
-                string temporaryPath = SettingsFilePath + ".tmp";
-                File.WriteAllText(temporaryPath, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-                File.Move(temporaryPath, SettingsFilePath, overwrite: true);
+                SettingsFile.Write(SettingsFilePath, JsonSerializer.Serialize(settings, WriteOptions));
             }
             catch (Exception)
             {

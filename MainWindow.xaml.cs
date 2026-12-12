@@ -34,6 +34,7 @@ public partial class MainWindow : Window
 	private WindowSettings? _savedSettings = null;
 	private AppSettings _appSettings = AppSettings.Load();
 	private bool _customZoomMenuEnabled = true;
+	private bool _zoomSavePending;
 	private double _zoomStep = 0.1;
 	private string? _desktopUserAgent;
 	private DownloadManager? _downloadManager;
@@ -342,20 +343,25 @@ public partial class MainWindow : Window
 
 	private void OnZoomFactorChanged(object? sender, object e)
 	{
+		_zoomSavePending = true;
 		_zoomSaveTimer.Stop();
 		_zoomSaveTimer.Start();
 	}
 
 	private void SaveZoomFactor()
 	{
+		if (!_zoomSavePending) return;
 		try
 		{
 			double zoomFactor = Math.Clamp(WebView.ZoomFactor, 0.5, 3.0);
 			// User-driven WebView2 zoom is page-specific. Applying the same value from the
 			// host promotes it to the default used across navigation as well as restarts.
 			WebView.ZoomFactor = zoomFactor;
-			_appSettings.ZoomFactor = zoomFactor;
-			_appSettings.Save();
+			if (AppSettings.Update(settings => settings.ZoomFactor = zoomFactor) != null)
+			{
+				_appSettings.ZoomFactor = zoomFactor;
+				_zoomSavePending = false;
+			}
 		}
 		catch { }
 	}
@@ -591,8 +597,8 @@ public partial class MainWindow : Window
 					catch { }
 				}
 
-				_appSettings.LastCleanupUtc = now;
-				_appSettings.Save();
+				if (AppSettings.Update(settings => settings.LastCleanupUtc = now) != null)
+					_appSettings.LastCleanupUtc = now;
 			}
 		}
 		catch { }
@@ -1010,7 +1016,7 @@ public partial class MainWindow : Window
 
 	private void ShowSettingsWindow()
 	{
-		var win = new SettingsWindow(this, _appSettings) { Owner = this };
+		var win = new SettingsWindow(this, AppSettings.Load()) { Owner = this };
 		win.ShowDialog();
 	}
 

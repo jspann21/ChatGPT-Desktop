@@ -23,7 +23,7 @@ Application preferences and window placement are separate JSON files beneath:
 
 These JSON files contain UI preferences and paths, not ChatGPT passwords, cookies, conversation content, or API keys. Writes are size-limited and atomic to reduce corruption risk.
 
-The app applies an explicit Windows ACL to both directories: the current user, `SYSTEM`, and local administrators receive access; inherited access for other identities is removed. It also refuses paths replaced by symbolic links or junctions, requests exclusive access to the WebView profile, and permits only one app process at a time. Do not move these directories to a shared or network folder.
+The app gives the current user, `SYSTEM`, and local administrators access to these two directories and removes inherited access for other identities. It rejects symbolic links and junctions at the directory roots. Each app window runs in a separate process. Windows under the same Windows account share the WebView2 profile, sign-in, and saved preferences. Clearing browsing data affects the shared profile. Do not move these directories to a shared or network folder.
 
 The settings page provides:
 
