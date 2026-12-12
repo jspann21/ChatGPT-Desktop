@@ -2,11 +2,13 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
+using TextBox = System.Windows.Controls.TextBox;
 
 namespace ChatGPTDesktop
 {
@@ -14,6 +16,7 @@ namespace ChatGPTDesktop
     {
         private readonly AppSettings _settings;
         private readonly MainWindow _main;
+        private TextBox? _invalidField;
         private const string StartupKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string StartupValue = "ChatGPTDesktop";
 
@@ -110,7 +113,7 @@ namespace ChatGPTDesktop
             var saved = AppSettings.Update(current => edited.ApplyEditsTo(current, _settings));
             if (saved == null)
             {
-                SaveHint.Text = "Settings could not be saved. Check access to your Local AppData folder.";
+                ShowSaveHint("Settings could not be saved. Check access to your Local AppData folder.");
                 return;
             }
 
@@ -197,14 +200,34 @@ namespace ChatGPTDesktop
             catch { return false; }
         }
 
-        private void ShowInputError(TabItem page, System.Windows.Controls.TextBox field, string message)
+        private void ShowInputError(TabItem page, TextBox field, string message)
         {
             page.IsSelected = true;
-            SaveHint.Text = message;
+            ShowSaveHint(message, field);
             field.Focus();
             field.SelectAll();
             field.BringIntoView();
         }
+
+        private void ShowSaveHint(string message, TextBox? invalidField = null)
+        {
+            // An edit must not dismiss a newer message such as a pending cache clear.
+            if (_invalidField != null)
+            {
+                _invalidField.TextChanged -= InvalidField_Edited;
+                _invalidField.ClearValue(AutomationProperties.HelpTextProperty);
+            }
+            _invalidField = invalidField;
+            if (invalidField != null)
+            {
+                AutomationProperties.SetHelpText(invalidField, message);
+                invalidField.TextChanged += InvalidField_Edited;
+            }
+            SaveHint.Text = message;
+        }
+
+        private void InvalidField_Edited(object sender, TextChangedEventArgs e) =>
+            ShowSaveHint("Save changes to apply your edits.");
 
         private void BrowseDownloadFolder_Click(object sender, RoutedEventArgs e)
         {
@@ -246,15 +269,15 @@ namespace ChatGPTDesktop
             SaveButton.IsEnabled = ClearCacheButton.IsEnabled = ClearAllDataButton.IsEnabled = false;
             try
             {
-                SaveHint.Text = allData ? "Clearing all browsing data…" : "Clearing temporary browser data…";
+                ShowSaveHint(allData ? "Clearing all browsing data…" : "Clearing temporary browser data…");
                 await _main.ClearBrowsingDataAsync(allData
                     ? CoreWebView2BrowsingDataKinds.AllProfile
                     : CoreWebView2BrowsingDataKinds.DiskCache | CoreWebView2BrowsingDataKinds.CacheStorage);
-                SaveHint.Text = allData ? "All browsing data cleared." : "Cache cleared.";
+                ShowSaveHint(allData ? "All browsing data cleared." : "Cache cleared.");
             }
             catch
             {
-                SaveHint.Text = allData ? "Could not finish clearing browsing data." : "Could not clear the cache.";
+                ShowSaveHint(allData ? "Could not finish clearing browsing data." : "Could not clear the cache.");
             }
             finally
             {
