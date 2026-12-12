@@ -155,13 +155,13 @@ public partial class MainWindow : Window
 		{
 			await (_webViewInitialization ??= InitializeWebViewAsync());
 		}
-		catch
+		catch (Exception ex)
 		{
 			if (_closing) return;
 			System.Windows.MessageBox.Show(
 				this,
-				"The secure browser profile could not be initialized. The app will close without loading web content.",
-				"Secure startup failed",
+				GetStartupErrorMessage(ex),
+				"ChatGPT Desktop could not start",
 				MessageBoxButton.OK,
 				MessageBoxImage.Error);
 			Close();
@@ -172,6 +172,15 @@ public partial class MainWindow : Window
 		_cacheTimer.Start();
 		_ = MaybeRunPeriodicCleanupAsync();
 	}
+
+	private static string GetStartupErrorMessage(Exception error) => error switch
+	{
+		WebView2RuntimeNotFoundException or NotImplementedException =>
+			"Install or update the Microsoft Edge WebView2 Evergreen Runtime, then reopen ChatGPT Desktop.",
+		UnauthorizedAccessException =>
+			"Windows denied access during browser setup. Check that your account can write to its Local AppData folder.",
+		_ => $"The secure browser could not start (0x{error.HResult:X8}). Close all ChatGPT Desktop windows and try again."
+	};
 
 	private async Task InitializeWebViewAsync()
 	{

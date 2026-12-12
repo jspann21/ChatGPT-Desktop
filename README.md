@@ -58,4 +58,4 @@ ChatGPT Desktop is designed for 64-bit Windows. Sign in with your existing ChatG
 
 ## Download
 
-Download the self-contained Windows executable from the [latest GitHub release](https://github.com/jspann21/ChatGPT-Desktop/releases/latest). No separate .NET installation is required.
+Download the Windows x64 executable from the [latest GitHub release](https://github.com/jspann21/ChatGPT-Desktop/releases/latest). It includes .NET and uses the [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download). If the app reports a missing or outdated runtime, install the Evergreen Runtime and reopen the app.
