@@ -67,6 +67,13 @@ internal static class WebSecurityPolicy
     public static bool IsPotentiallyExecutableDownload(string path) =>
         PotentiallyExecutableExtensions.Contains(Path.GetExtension(path));
 
+    internal static bool IsReservedWindowsName(string name)
+    {
+        // Windows checks device names before the first dot, even with multiple extensions.
+        int dot = name.IndexOf('.');
+        return ReservedWindowsFileNames.Contains((dot < 0 ? name : name[..dot]).TrimEnd(' '));
+    }
+
     public static string SanitizeDownloadFileName(string? suggestedPath)
     {
         string fileName = Path.GetFileName(suggestedPath) ?? string.Empty;
@@ -80,10 +87,7 @@ internal static class WebSecurityPolicy
         fileName = fileName.Trim().TrimEnd('.', ' ');
         if (fileName.Length == 0) return "download";
 
-        // Windows checks device names before the first dot, even with multiple extensions.
-        int dot = fileName.IndexOf('.');
-        string deviceName = (dot < 0 ? fileName : fileName[..dot]).TrimEnd(' ');
-        if (ReservedWindowsFileNames.Contains(deviceName))
+        if (IsReservedWindowsName(fileName))
         {
             fileName = '_' + fileName;
         }

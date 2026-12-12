@@ -203,18 +203,22 @@ namespace ChatGPTDesktop
             // Windows lets users move Downloads to a different folder or drive.
             try
             {
-                if (NormalizeDownloadFolder(Windows.Storage.UserDataPaths.GetDefault().Downloads) is string folder)
+                if (NormalizeDownloadFolder(Windows.Storage.UserDataPaths.GetDefault()?.Downloads) is string folder)
                     return folder;
             }
-            catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or InvalidOperationException)
+            catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException
+                or InvalidOperationException or IOException or NotSupportedException)
             {
                 // The shell can be unavailable during sign-in.
             }
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
         }
 
-        internal static string? NormalizeDownloadFolder(string? input)
+        internal static string? NormalizeDownloadFolder(string? input) => NormalizeDownloadFolder(input, out _);
+
+        internal static string? NormalizeDownloadFolder(string? input, out string problem)
         {
+            problem = "Enter a full folder path or choose Browse.";
             string? folder = input?.Trim();
             if (string.IsNullOrEmpty(folder) || !Path.IsPathFullyQualified(folder) ||
                 folder.IndexOfAny(Path.GetInvalidPathChars()) >= 0) return null;
@@ -222,20 +226,38 @@ namespace ChatGPTDesktop
             // GetPathRoot includes the server and share. Validate those names too,
             // while allowing the question mark and drive colon in extended paths.
             string path = folder.Replace('/', '\\');
+            bool extended = path.StartsWith(@"\\?\", StringComparison.Ordinal);
             if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) path = @"\\" + path[8..];
-            else if (path.StartsWith(@"\\?\", StringComparison.Ordinal)) path = path[4..];
+            else if (extended) path = path[4..];
             if (path.StartsWith(@"\\", StringComparison.Ordinal))
             {
                 string[] parts = path[2..].Split('\\', 3);
                 if (parts.Length < 2 || parts[0] is "" or "." or ".." || parts[1] is "" or "." or "..") return null;
+                if (parts[0].AsSpan().ContainsAny('*', '?', ':') || parts[1].AsSpan().ContainsAny('*', '?', ':')) return null;
+                path = parts.Length > 2 ? parts[2] : string.Empty;
             }
             else if (path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] == '\\')
             {
                 path = path[3..];
             }
-            if (path.AsSpan().ContainsAny('*', '?', ':')) return null;
+            else return null;
 
-            try { return Path.GetFullPath(folder); }
+            foreach (string part in path.Split('\\', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (!extended && part is "." or "..") continue;
+                if (part.AsSpan().ContainsAny('*', '?', ':') || part.EndsWith('.') || part.EndsWith(' '))
+                {
+                    problem = "Remove wildcard characters, extra colons and trailing dots or spaces from folder names.";
+                    return null;
+                }
+                if (WebSecurityPolicy.IsReservedWindowsName(part))
+                {
+                    problem = "Choose a different folder name. Windows reserves names such as AUX, CON and NUL.";
+                    return null;
+                }
+            }
+
+            try { return Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)); }
             catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException)
             {
                 return null;

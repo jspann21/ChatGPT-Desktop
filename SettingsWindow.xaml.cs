@@ -148,10 +148,10 @@ namespace ChatGPTDesktop
             if (_clearingData) return;
             // A failed write must not change the running app or a later automatic save.
             var edited = ReadEdits();
-            string? folder = AppSettings.NormalizeDownloadFolder(edited.DefaultDownloadFolder);
+            string? folder = AppSettings.NormalizeDownloadFolder(edited.DefaultDownloadFolder, out string problem);
             if (folder == null)
             {
-                ShowInputError(DownloadsTab, DownloadFolderText, "Enter a full folder path or choose Browse.");
+                ShowInputError(DownloadsTab, DownloadFolderText, problem);
                 return;
             }
             if (edited.DefaultDownloadFolder != _settings.DefaultDownloadFolder && DownloadDestination.HasFileInFolderPath(folder))
