@@ -22,30 +22,31 @@ ChatGPT Desktop gives ChatGPT its own streamlined Windows window. It keeps your 
 ### Keep your flow moving
 
 - **Persistent sign-in** — Use the same ChatGPT session across launches.
-- **Flexible viewing** — Resize the window, pinch to zoom, or use Ctrl+Plus, Ctrl+Minus, and Ctrl+0 to zoom in, zoom out, and reset. Switch between desktop and mobile presentation in Settings.
+- **Settings** — Press **Ctrl+,** or use the title-bar gear. Move between categories with Ctrl+Tab and Ctrl+Shift+Tab. Choose **Save changes** to apply edits, or Esc to discard them.
+- **Page and zoom** — Choose the desktop or mobile site, configure the right-click menu, and set page zoom from 50% to 300%. Use Ctrl+Plus, Ctrl+Minus, Ctrl+0 or Ctrl with the mouse wheel. Pinching magnifies the page temporarily.
 - **Launch with Windows** — Optionally make ChatGPT available as soon as you sign in.
-- **Minimize to the tray** — Keep ChatGPT running quietly in the notification area, with quick actions to restore it, open settings, or exit.
+- **Minimize to the tray** — Double-click the tray icon to restore the window. Right-click it to open Settings or Downloads, or to exit.
 - **Lower background activity** — The embedded browser can suspend work while the window is minimized.
 - **GPU troubleshooting fallback** — Hardware acceleration stays enabled for the best experience, with an opt-out for display-driver or rendering problems.
 
 ### Take control of downloads
 
-- Choose a default download folder or ask where to save each file.
-- Track progress in the download manager. After the first download, use the Downloads button in the title bar to reopen it, including while a transfer is paused.
-- Pause, resume, cancel, open, or reveal downloaded files.
-- Optionally reveal its folder when the download finishes. Files are never auto-executed.
+- Open **Downloads** at any time with **Ctrl+J** or the title-bar arrow. The gear in the Downloads window goes straight to the save preferences.
+- By default the app asks where to save each file. Choose **Use Downloads** to restore the Windows Downloads folder. Turn off **Ask where to save each file** for automatic saves with numbered names for duplicates.
+- **Save link as** lets you pick a name and folder even when automatic saving is on. Saving an entire webpage uses the browser's own format options and progress panel.
+- Each file has its own status and actions. Pause, resume or cancel transfers, then open a completed file or show it in File Explorer. You can also reveal completed files automatically. The app never opens them automatically.
+- **Clear finished** removes entries from this window's list and leaves the files on disk. Closing Downloads hides the list. Closing the main window asks before stopping active or paused transfers.
 
 ### Built with sensible boundaries
 
 - Only real ChatGPT and OpenAI HTTPS origins can navigate the in-app top-level page. Lookalike domains and non-web protocols are blocked.
 - Pages with certificate errors are blocked.
 - App data is kept in your per-user Windows Local AppData profile.
-- Password saving and autofill are off by default. If enabled, WebView2 owns that storage; the app never receives password values.
+- Password saving and autofill are off by default. WebView2 manages saved information. Turning off password prompts leaves existing password suggestions available.
 - Sensitive browser permissions are never auto-approved, and unneeded permissions are denied.
 - Host objects, web messaging, developer tools, browser script dialogs, basic-auth prompts, and OS protocol launches are disabled.
-- Clear cached files or all browsing data whenever you want.
-- Optionally clear cookies, site storage, cache, history, and saved permissions every time the app exits.
-- Set a cache limit and periodic cleanup interval for long-running installs.
+- **Storage** shows the disk cache size and last automatic check. The app checks every 30 days by default and clears the disk cache when it exceeds 512 MB. Adjust both values or use **Clear cache** immediately.
+- **Privacy** controls the shared browser profile. Clear site data when any main window closes, or use **Clear data…** to also remove locally saved passwords and form details. Other windows can lose their sign-in. Downloaded files and chats in your account stay in place.
 
 See [SECURITY.md](SECURITY.md) for the complete authentication, cookie, storage, threat-model, and release-security details.
 

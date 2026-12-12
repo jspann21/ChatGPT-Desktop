@@ -7,7 +7,7 @@ This repository contains a Windows WebView2 client. It does not contain an appli
 - Sign-in is rendered and processed by `https://chatgpt.com` and trusted OpenAI HTTPS origins inside Microsoft Edge WebView2.
 - This app does not intercept form fields, inject scripts, receive web messages, expose host objects, log credentials, or send credentials to a developer-controlled service.
 - The ChatGPT service, not this app, validates the account password and controls MFA, account recovery, token issuance, and server-side session invalidation.
-- WebView2 password autosave and general autofill are disabled by default. If a user explicitly enables them, WebView2 owns the stored data; this code does not copy or decrypt it.
+- WebView2 password autosave and general autofill are disabled by default. WebView2 owns the stored data. Turning off **Offer to save passwords** stops new prompts. [Previously saved passwords can still be suggested](https://learn.microsoft.com/en-us/dotnet/api/microsoft.web.webview2.core.corewebview2settings.ispasswordautosaveenabled).
 
 ## Cookies, cache, and browsing data
 
@@ -25,11 +25,11 @@ These JSON files contain UI preferences and paths, not ChatGPT passwords, cookie
 
 The app gives the current user, `SYSTEM`, and local administrators access to these two directories and removes inherited access for other identities. It rejects symbolic links and junctions at the directory roots. Each app window runs in a separate process. Windows under the same Windows account share the WebView2 profile, sign-in, and saved preferences. Clearing browsing data affects the shared profile. Do not move these directories to a shared or network folder.
 
-The settings page provides:
+Settings distinguishes three cleanup actions.
 
-- **Clear cache**, which removes disk cache and CacheStorage without deleting cookies.
-- **Clear all browsing data** asks for confirmation and clears the shared WebView2 profile, including saved passwords and autofill data. It reloads the current window and removes finished entries from its download manager. Downloaded files and active transfers stay in place. Other open windows may still display previously loaded chats until refreshed or closed.
-- **Clear private data on exit**, which signs the user out and removes cookies, site storage, service workers, cache, history, download history, and saved permission decisions on every close. Password/autofill settings are controlled separately.
+- **Storage → Clear cache** removes the disk cache and CacheStorage immediately while keeping cookies. The automatic threshold applies only to the disk cache.
+- **Privacy → Clear site data when any main window closes** removes cookies, site storage, service workers, cache, browsing and download history, and saved permission decisions. This can sign you out in other windows. Locally saved passwords and form details remain.
+- **Privacy → Clear all browsing data** asks for confirmation and clears the shared WebView2 profile, including local passwords and autofill data. It reloads the current window and removes finished entries from its Downloads list. Downloaded files and active transfers stay in place. Other windows may still display previously loaded chats until refreshed or closed.
 
 ## Native/web trust boundary
 
@@ -43,7 +43,8 @@ The client follows Microsoft's [WebView2 security guidance](https://learn.micros
 - `file:`, `javascript:`, `data:`, `mailto:`, custom OS URI schemes, HTTP, and basic/digest/NTLM authentication prompts are not launched by the native host.
 - Host objects, web-to-native messages, DevTools, browser accelerator keys, and JavaScript alert/prompt dialogs are disabled.
 - Microphone, camera, notification, and clipboard-read requests from trusted origins use the normal browser prompt. They are not silently approved. Other permission kinds and all untrusted-origin requests are denied.
-- Downloads ask for a destination by default, filenames are reduced to safe leaf names, files never auto-open, and potentially executable types require an additional warning before manual launch.
+- File downloads ask for a destination by default. Automatic saves use sanitized filenames and avoid existing and in-progress paths. Files never auto-open. The app warns before opening potentially executable file types from its Downloads window. WebView2 handles [whole-page saves separately](https://github.com/MicrosoftEdge/WebView2Feedback/issues/4562).
+- **Clear finished** only affects the current window's in-memory list. WebView2 keeps separate browser download history until it is cleared.
 
 The embedded page still loads the network resources that the ChatGPT website itself requires. The app does not act as a network firewall or inspect end-to-end account traffic.
 
