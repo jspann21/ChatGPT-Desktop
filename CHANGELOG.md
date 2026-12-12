@@ -10,6 +10,7 @@
 - Automatic downloads avoid names already in use by another window. Invalid saved folders trigger a prompt, and long filenames retain complete Unicode characters.
 - The Downloads button reopens paused transfers. Actions follow the selected transfer's state.
 - Keyboard zoom works with Ctrl+Plus, Ctrl+Minus, and Ctrl+0. Restoring a minimized window resumes browser activity.
+- The right-click menu turns on or off as soon as you save the preference, without reloading the page.
 - Window controls stay available during startup. A delayed retry can no longer interrupt a newer page load.
 - The app recovers off-screen title bars and fits dialogs to smaller displays. Settings controls have screen reader labels and icons have a Windows 10 fallback.
 - Periodic cache checks measure the browser's disk cache and retry after failures.

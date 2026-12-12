@@ -32,6 +32,7 @@ public partial class MainWindow : Window
 		CoreWebView2BrowsingDataKinds.ServiceWorkers;
 	private AppSettings _appSettings = AppSettings.Load();
 	private bool _zoomSavePending;
+	private bool _handlesContextMenus;
 	private string? _desktopUserAgent;
 	private DownloadManager? _downloadManager;
 	private NotifyIcon? _trayIcon;
@@ -238,14 +239,13 @@ public partial class MainWindow : Window
 				"Content-Type: text/plain\r\nCache-Control: no-store");
 		};
 		
+		AttachContextMenu();
 		ApplyBrowserPreferences(_appSettings.UserAgent == UserAgentMode.Mobile);
 
 		// A cold launch can occasionally be redirected to the root of an internal
 		// gateway, which returns a terminal 404. Do not reveal that page as a
 		// successful startup; retry from the public entry point instead.
 		WebView.CoreWebView2.NavigationCompleted += CoreWebView2_NavigationCompleted;
-
-		AttachZoomContextMenu();
 
 		// Permission requests are origin-checked and shown to the user; nothing is auto-approved.
 		WebView.CoreWebView2.PermissionRequested += CoreWebView2_PermissionRequested;
@@ -379,7 +379,7 @@ public partial class MainWindow : Window
 		catch { }
 	}
 
-	private void AttachZoomContextMenu()
+	private void AttachContextMenu()
 	{
 		var env = WebView.CoreWebView2.Environment;
 		try
@@ -395,7 +395,12 @@ public partial class MainWindow : Window
 
 			WebView.CoreWebView2.ContextMenuRequested += (_, e) =>
 			{
-				if (!_appSettings.CustomZoomMenuEnabled || _closing) return;
+				if (_closing || !_appSettings.DefaultContextMenuEnabled)
+				{
+					e.Handled = true;
+					return;
+				}
+				if (!_appSettings.CustomZoomMenuEnabled) return;
 				try
 				{
 					if (e.MenuItems.Count > 0) e.MenuItems.Insert(0, separator);
@@ -405,6 +410,7 @@ public partial class MainWindow : Window
 				}
 				catch (COMException) { /* The browser dismissed the menu. */ }
 			};
+			_handlesContextMenus = true;
 		}
 		catch (Exception ex) when (ex is NotImplementedException or COMException)
 		{
@@ -918,7 +924,9 @@ public partial class MainWindow : Window
 		preferences.IsPasswordAutosaveEnabled = shared.EnablePasswordAutosave;
 		preferences.IsGeneralAutofillEnabled = shared.EnableGeneralAutofill;
 		browser.Profile.PreferredTrackingPreventionLevel = CoreWebView2TrackingPreventionLevel.Balanced;
-		preferences.AreDefaultContextMenusEnabled = _appSettings.DefaultContextMenuEnabled;
+		// WebView2 applies this setting on navigation. Keep requests flowing so the
+		// handler can honor a toggle immediately, even with an unsent draft.
+		preferences.AreDefaultContextMenusEnabled = _handlesContextMenus || _appSettings.DefaultContextMenuEnabled;
 		preferences.IsZoomControlEnabled = _appSettings.KeyboardZoomEnabled;
 		preferences.IsPinchZoomEnabled = _appSettings.PinchZoomEnabled;
 		if (updateUserAgent)
