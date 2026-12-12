@@ -46,8 +46,10 @@ public partial class MainWindow : Window
 	private Rect _lastNormalBounds;
 	private bool _hasLastNormalBounds;
 	private bool _isApplyingWindowSettings;
-	private bool _exitPrivacyCleanupStarted;
-	private bool _exitPrivacyCleanupFinished;
+	private Task? _webViewInitialization;
+	private bool _closing;
+	private bool _exitCleanupPending;
+	private bool _restartRequested;
 	private bool _didShowAfterInit = false;
 	private int _startupNavigationRetryCount;
 	private CancellationTokenSource? _startupNavigationRetryCancellation;
@@ -151,7 +153,7 @@ public partial class MainWindow : Window
 			await Task.Delay(remainingMilliseconds);
 		}
 
-		if (!IsLoaded) return;
+		if (_closing || !IsLoaded) return;
 
 		try
 		{
@@ -170,27 +172,31 @@ public partial class MainWindow : Window
 
 	private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
 	{
+		Loaded -= MainWindow_Loaded;
 		_startupStopwatch.Restart();
 		CaptureNormalBounds();
 		ApplyTheme(_appSettings.Theme);
 
 		// Let WPF render the branded first frame before WebView2 and profile work begin.
 		await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+		if (_closing) return;
 		try
 		{
-			await InitializeWebViewAsync();
+			await (_webViewInitialization ??= InitializeWebViewAsync());
 		}
 		catch
 		{
+			if (_closing) return;
 			System.Windows.MessageBox.Show(
 				this,
 				"The secure browser profile could not be initialized. The app will close without loading web content.",
 				"Secure startup failed",
 				MessageBoxButton.OK,
 				MessageBoxImage.Error);
-			global::System.Windows.Application.Current.Shutdown();
+			Close();
 			return;
 		}
+		if (_closing) return;
 		SetupMinimizeThrottle();
 		_ = MaybeRunPeriodicCleanupAsync();
 	}
@@ -221,7 +227,9 @@ public partial class MainWindow : Window
 		CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(
 			userDataFolder: userDataFolder,
 			options: environmentOptions);
+		if (_closing && !_exitCleanupPending) return;
 		await WebView.EnsureCoreWebView2Async(env);
+		if (_closing) return;
 
 		try
 		{
@@ -287,6 +295,12 @@ public partial class MainWindow : Window
 		// real subdomains are allowed in-app; same-window external redirects are blocked.
 		WebView.CoreWebView2.NavigationStarting += (s, e) =>
 		{
+			if (_closing)
+			{
+				e.Cancel = true;
+				return;
+			}
+
 			// The error page's Refresh button reloads its current gateway URL. Turn
 			// that explicit retry into a fresh navigation to chatgpt.com.
 			if (e.NavigationKind == CoreWebView2NavigationKind.Reload &&
@@ -343,6 +357,7 @@ public partial class MainWindow : Window
 
 	private void OnZoomFactorChanged(object? sender, object e)
 	{
+		if (_closing) return;
 		_zoomSavePending = true;
 		_zoomSaveTimer.Stop();
 		_zoomSaveTimer.Start();
@@ -411,6 +426,7 @@ public partial class MainWindow : Window
 
 	private async void CoreWebView2_NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
 	{
+		if (_closing) return;
 		string? source = WebView.CoreWebView2?.Source;
 		if (StartupNavigationRecoveryPolicy.ShouldAutomaticallyRetry(source, e.HttpStatusCode) &&
 			_startupNavigationRetryCount < StartupNavigationRecoveryPolicy.MaximumAutomaticRetries)
@@ -442,7 +458,7 @@ public partial class MainWindow : Window
 
 	private void NavigateToChatGpt(bool bypassCache)
 	{
-		if (WebView.CoreWebView2 == null) return;
+		if (_closing || WebView.CoreWebView2 == null) return;
 
 		if (!bypassCache)
 		{
@@ -498,7 +514,7 @@ public partial class MainWindow : Window
 
 	private void MainWindow_BoundsChanged(object? sender, EventArgs e)
 	{
-		if (_isApplyingWindowSettings || WindowState != WindowState.Normal || _isHiddenToTray) return;
+		if (_closing || _isApplyingWindowSettings || WindowState != WindowState.Normal || _isHiddenToTray) return;
 
 		CaptureNormalBounds();
 		if (!IsLoaded) return;
@@ -546,6 +562,7 @@ public partial class MainWindow : Window
 
 	private async void MainWindow_StateChanged(object? sender, EventArgs e)
 	{
+		if (_closing) return;
 		if (WindowState == WindowState.Minimized)
 		{
 			if (_appSettings.MinimizeToTray)
@@ -795,6 +812,7 @@ public partial class MainWindow : Window
 
 	private void RestoreFromTray()
 	{
+		if (_closing) return;
 		if (!Dispatcher.CheckAccess())
 		{
 			Dispatcher.BeginInvoke(new Action(RestoreFromTray));
@@ -868,37 +886,56 @@ public partial class MainWindow : Window
 
 	private async void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
 	{
-		ResetStartupNavigationRecovery();
-
-		if (_appSettings.ClearBrowsingDataOnExit && !_exitPrivacyCleanupFinished)
+		if (_closing)
 		{
-			e.Cancel = true;
-			if (_exitPrivacyCleanupStarted) return;
-
-			_exitPrivacyCleanupStarted = true;
-			Hide();
-			try
-			{
-				if (WebView.CoreWebView2 != null)
-				{
-					await WebView.CoreWebView2.Profile.ClearBrowsingDataAsync(ExitBrowsingDataKinds);
-				}
-			}
-			catch { }
-			finally
-			{
-				_exitPrivacyCleanupFinished = true;
-				Close();
-			}
+			e.Cancel = _exitCleanupPending;
 			return;
 		}
 
+		_closing = true;
+		ResetStartupNavigationRecovery();
 		_zoomSaveTimer.Stop();
 		_windowSettingsSaveTimer.Stop();
 		SaveZoomFactor();
 		SaveWindowSettings();
-		try { WebView.Dispose(); } catch { }
 		DisposeTrayIcon();
+
+		// Other app windows can change the shared profile's exit preference.
+		if (!AppSettings.LoadOrDefault(_appSettings).ClearBrowsingDataOnExit) return;
+		e.Cancel = true;
+		_exitCleanupPending = true;
+
+		// Always unwind the first Closing event, even if startup failed or cleanup completes inline.
+		await System.Windows.Threading.Dispatcher.Yield();
+		try
+		{
+			if (WebView.CoreWebView2 == null)
+				await (_webViewInitialization ??= InitializeWebViewAsync());
+			var browser = WebView.CoreWebView2 ?? throw new InvalidOperationException("Browser unavailable.");
+			Hide();
+			try { browser.Stop(); } catch { }
+			await browser.Profile.ClearBrowsingDataAsync(ExitBrowsingDataKinds);
+		}
+		catch
+		{
+			System.Windows.MessageBox.Show(
+				"ChatGPT Desktop could not clear private browsing data. Your session may still be signed in.",
+				"Could not clear private data",
+				MessageBoxButton.OK,
+				MessageBoxImage.Warning);
+		}
+		finally
+		{
+			_exitCleanupPending = false;
+			Close();
+		}
+	}
+
+	protected override void OnClosed(EventArgs e)
+	{
+		try { WebView.Dispose(); } catch { }
+		if (_restartRequested) StartReplacementProcess();
+		base.OnClosed(e);
 	}
 
 	private void DisposeTrayIcon()
@@ -982,30 +1019,31 @@ public partial class MainWindow : Window
 		catch { }
 	}
 
-	public bool RestartApplication()
+	public void RestartApplication()
+	{
+		_restartRequested = true;
+		Close();
+	}
+
+	private static void StartReplacementProcess()
 	{
 		try
 		{
-			if (string.IsNullOrWhiteSpace(Environment.ProcessPath)) return false;
-
-			Process.Start(new ProcessStartInfo(Environment.ProcessPath)
+			string executable = Environment.ProcessPath ?? throw new InvalidOperationException();
+			using var replacement = Process.Start(new ProcessStartInfo(executable)
 			{
 				Arguments = $"--wait-for-exit {Environment.ProcessId}",
-				UseShellExecute = true,
+				UseShellExecute = false,
 				WorkingDirectory = AppContext.BaseDirectory
-			});
-			global::System.Windows.Application.Current.Shutdown();
-			return true;
+			}) ?? throw new InvalidOperationException();
 		}
 		catch
 		{
 			System.Windows.MessageBox.Show(
-				this,
-				"ChatGPT Desktop could not restart automatically. Close and reopen the app to apply the hardware acceleration change.",
+				"ChatGPT Desktop could not restart automatically. Reopen the app to apply the hardware acceleration change.",
 				"Restart required",
 				MessageBoxButton.OK,
 				MessageBoxImage.Information);
-			return false;
 		}
 	}
 
@@ -1016,7 +1054,8 @@ public partial class MainWindow : Window
 
 	private void ShowSettingsWindow()
 	{
-		var win = new SettingsWindow(this, AppSettings.Load()) { Owner = this };
+		if (_closing) return;
+		var win = new SettingsWindow(this, AppSettings.LoadOrDefault(_appSettings)) { Owner = this };
 		win.ShowDialog();
 	}
 

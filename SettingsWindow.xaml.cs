@@ -130,14 +130,12 @@ namespace ChatGPTDesktop
                 if (restart == MessageBoxResult.Yes)
                 {
                     DialogResult = true;
-                    Close();
                     _main.RestartApplication();
                     return;
                 }
             }
 
             DialogResult = true;
-            Close();
         }
 
         private void ShowInputError(RadioButton page, System.Windows.Controls.TextBox field, string message)

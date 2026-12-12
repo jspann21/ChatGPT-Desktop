@@ -64,34 +64,37 @@ namespace ChatGPTDesktop
 
         public static AppSettings Load() => LoadFromFile(SettingsFilePath, secureDirectory: true);
 
+        internal static AppSettings LoadOrDefault(AppSettings fallback) =>
+            LoadFromFile(SettingsFilePath, secureDirectory: true, fallback);
+
         internal AppSettings Copy() => (AppSettings)MemberwiseClone();
 
         internal static AppSettings LoadFromFile(string settingsFilePath) =>
             LoadFromFile(settingsFilePath, secureDirectory: false);
 
-        private static AppSettings LoadFromFile(string settingsFilePath, bool secureDirectory)
+        private static AppSettings LoadFromFile(string settingsFilePath, bool secureDirectory, AppSettings? fallback = null)
         {
             try
             {
                 EnsureSettingsDirectory(settingsFilePath, secureDirectory);
-                return ReadSettings(settingsFilePath);
+                return ReadSettings(settingsFilePath, fallback);
             }
-            catch { return new AppSettings(); }
+            catch { return fallback ?? new AppSettings(); }
         }
 
-        private static AppSettings ReadSettings(string path)
+        private static AppSettings ReadSettings(string path, AppSettings? fallback = null)
         {
-            if (SettingsFile.Read(path) is not string json) return new AppSettings();
+            if (SettingsFile.Read(path) is not string json) return fallback ?? new AppSettings();
             try
             {
                 var loaded = JsonSerializer.Deserialize<AppSettings>(json);
-                if (loaded == null) return new AppSettings();
+                if (loaded == null) return fallback ?? new AppSettings();
                 // A missing version must still receive migrations despite the property initializer.
                 loaded.SettingsVersion = GetStoredSettingsVersion(json);
                 loaded.Normalize(applyMigrations: true);
                 return loaded;
             }
-            catch (JsonException) { return new AppSettings(); }
+            catch (JsonException) { return fallback ?? new AppSettings(); }
         }
 
         private static int GetStoredSettingsVersion(string json)
