@@ -166,7 +166,7 @@ namespace ChatGPTDesktop
                 : "Automatic downloads go here. The app can create a missing folder.";
 
             SaveButton.IsEnabled = !_clearingData && edited != _settings;
-            if (_clearingData || _invalidField != null) return;
+            if (_invalidField != null) return;
             string hint = edited == _settings ? "No unsaved changes" :
                 edited.HardwareAccelerationEnabled != _settings.HardwareAccelerationEnabled ? "Restart all windows to apply hardware changes." :
                 edited.UserAgent != _settings.UserAgent || edited.KeyboardZoomEnabled != _settings.KeyboardZoomEnabled ||
@@ -374,17 +374,22 @@ namespace ChatGPTDesktop
             _cacheScan?.Cancel();
             CacheUsage.Text = "Clearing…";
             SaveButton.IsEnabled = ClearCacheButton.IsEnabled = ClearAllDataButton.IsEnabled = false;
+            // Cleanup is immediate and independent of the unsaved settings in the footer.
+            var result = allData ? PrivacyResult : CacheResult;
+            result.SetResourceReference(ForegroundProperty, "DialogMuted");
+            result.Text = allData ? "Clearing all browsing data…" : "Clearing cached files…";
             try
             {
-                ShowSaveHint(allData ? "Clearing all browsing data…" : "Clearing cached files…");
                 await _main.ClearBrowsingDataAsync(allData
                     ? CoreWebView2BrowsingDataKinds.AllProfile
                     : CoreWebView2BrowsingDataKinds.DiskCache | CoreWebView2BrowsingDataKinds.CacheStorage);
-                ShowSaveHint(allData ? "Browsing data cleared." : "Cache cleared.");
+                result.SetResourceReference(ForegroundProperty, "DialogAccent");
+                result.Text = allData ? "Browsing data cleared." : "Cache cleared.";
             }
             catch
             {
-                ShowSaveHint(allData ? "Could not finish clearing browsing data." : "Could not clear the cache.", error: true);
+                result.SetResourceReference(ForegroundProperty, "DialogWarning");
+                result.Text = allData ? "Could not finish clearing browsing data." : "Could not clear the cache.";
             }
             finally
             {

@@ -335,7 +335,7 @@
                     <ScrollViewer Focusable="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                         <StackPanel Style="{StaticResource Page}">
                             <TextBlock Style="{StaticResource Heading}" Text="Downloads"/>
-                            <TextBlock Style="{StaticResource Detail}" Text="Press Ctrl+J in the main window to view and manage downloads."/>
+                            <TextBlock Style="{StaticResource Detail}" Text="Ctrl+J opens file downloads in the main window. The browser tracks saved webpages separately."/>
                             <TextBlock Style="{StaticResource GroupHeading}" Text="Save location"/>
                             <Border Style="{StaticResource Group}">
                                 <StackPanel>
@@ -399,6 +399,7 @@
                                         <StackPanel Style="{StaticResource ValueLabel}">
                                             <TextBlock Style="{StaticResource Label}" Text="Clear all browsing data"/>
                                             <TextBlock Style="{StaticResource Detail}" Text="Clears local passwords and form details too. Downloaded files and chats in your account stay."/>
+                                            <TextBlock x:Name="PrivacyResult" Style="{StaticResource Problem}" AutomationProperties.LiveSetting="Polite"/>
                                         </StackPanel>
                                     </DockPanel>
                                 </StackPanel>
@@ -455,6 +456,7 @@
                                     <StackPanel Style="{StaticResource ValueLabel}">
                                         <TextBlock Style="{StaticResource Label}" Text="Cached files"/>
                                         <TextBlock Style="{StaticResource Detail}" Text="Remove cached pages and offline files. Keep cookies and downloads."/>
+                                        <TextBlock x:Name="CacheResult" Style="{StaticResource Problem}" AutomationProperties.LiveSetting="Polite"/>
                                     </StackPanel>
                                 </DockPanel>
                             </Border>
