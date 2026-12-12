@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls.Primitives;
@@ -11,6 +12,8 @@ using System.Threading;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Interop;
+using Key = System.Windows.Input.Key;
+using ModifierKeys = System.Windows.Input.ModifierKeys;
 
 namespace ChatGPTDesktop;
 
@@ -33,9 +36,7 @@ public partial class MainWindow : Window
 	private static readonly System.Collections.Generic.IReadOnlyDictionary<string, SolidColorBrush> DarkThemeBrushes = CreateDarkThemeBrushes();
 	private WindowSettings? _savedSettings = null;
 	private AppSettings _appSettings = AppSettings.Load();
-	private bool _customZoomMenuEnabled = true;
 	private bool _zoomSavePending;
-	private double _zoomStep = 0.1;
 	private string? _desktopUserAgent;
 	private DownloadManager? _downloadManager;
 	private NotifyIcon? _trayIcon;
@@ -284,8 +285,6 @@ public partial class MainWindow : Window
 		// successful startup; retry from the public entry point instead.
 		WebView.CoreWebView2.NavigationCompleted += CoreWebView2_NavigationCompleted;
 
-		_customZoomMenuEnabled = _appSettings.CustomZoomMenuEnabled;
-		_zoomStep = _appSettings.ZoomStep;
 		AttachZoomContextMenu();
 
 		// Permission requests are origin-checked and shown to the user; nothing is auto-approved.
@@ -343,7 +342,7 @@ public partial class MainWindow : Window
 		WebView.ZoomFactor = _appSettings.ZoomFactor;
 		
 		// Set up zoom factor change handler after initial zoom is set
-		WebView.ZoomFactorChanged += OnZoomFactorChanged;
+		WebView.ZoomFactorChanged += (_, _) => ScheduleZoomSave();
 		
 		NavigateToChatGpt(bypassCache: false);
 	}
@@ -355,7 +354,39 @@ public partial class MainWindow : Window
 		return $"Mozilla/5.0 (Linux; Android 16; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{version} Mobile Safari/537.36 EdgA/{version}";
 	}
 
-	private void OnZoomFactorChanged(object? sender, object e)
+	protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
+	{
+		base.OnPreviewKeyDown(e);
+		if (e.Handled || _closing || !_appSettings.KeyboardZoomEnabled) return;
+
+		// Keep browser accelerators disabled. WebView2 forwards shortcut keys to WPF.
+		var modifiers = e.KeyboardDevice.Modifiers;
+		if (modifiers != ModifierKeys.Control &&
+			!(modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.OemPlus)) return;
+
+		int? direction = e.Key switch
+		{
+			Key.OemPlus or Key.Add => 1,
+			Key.OemMinus or Key.Subtract => -1,
+			Key.D0 or Key.NumPad0 => 0,
+			_ => null
+		};
+		if (direction is not int step) return;
+
+		e.Handled = true;
+		_ = Dispatcher.InvokeAsync(() => ChangeZoom(step));
+	}
+
+	private void ChangeZoom(int direction)
+	{
+		if (_closing || WebView.CoreWebView2 == null) return;
+		WebView.ZoomFactor = direction == 0 ? 1.0 :
+			AppSettings.ClampZoom(WebView.ZoomFactor + direction * _appSettings.ZoomStep);
+		// Host-initiated updates do not reliably raise ZoomFactorChanged.
+		ScheduleZoomSave();
+	}
+
+	private void ScheduleZoomSave()
 	{
 		if (_closing) return;
 		_zoomSavePending = true;
@@ -368,7 +399,7 @@ public partial class MainWindow : Window
 		if (!_zoomSavePending) return;
 		try
 		{
-			double zoomFactor = Math.Clamp(WebView.ZoomFactor, 0.5, 3.0);
+			double zoomFactor = AppSettings.ClampZoom(WebView.ZoomFactor);
 			// User-driven WebView2 zoom is page-specific. Applying the same value from the
 			// host promotes it to the default used across navigation as well as restarts.
 			WebView.ZoomFactor = zoomFactor;
@@ -383,45 +414,35 @@ public partial class MainWindow : Window
 
 	private void AttachZoomContextMenu()
 	{
-		const double minZoom = 0.5;
-		const double maxZoom = 3.0;
-
 		var env = WebView.CoreWebView2.Environment;
-		WebView.CoreWebView2.ContextMenuRequested += (s, e) =>
+		try
 		{
-			try
+			// WebView2 limits the number of live custom items per environment.
+			var zoomIn = env.CreateContextMenuItem("Zoom in", null, CoreWebView2ContextMenuItemKind.Command);
+			var zoomOut = env.CreateContextMenuItem("Zoom out", null, CoreWebView2ContextMenuItemKind.Command);
+			var reset = env.CreateContextMenuItem("Reset zoom", null, CoreWebView2ContextMenuItemKind.Command);
+			var separator = env.CreateContextMenuItem(string.Empty, null, CoreWebView2ContextMenuItemKind.Separator);
+			zoomIn.CustomItemSelected += (_, _) => ChangeZoom(1);
+			zoomOut.CustomItemSelected += (_, _) => ChangeZoom(-1);
+			reset.CustomItemSelected += (_, _) => ChangeZoom(0);
+
+			WebView.CoreWebView2.ContextMenuRequested += (_, e) =>
 			{
-				if (!_customZoomMenuEnabled) return;
-				var zoomInItem = env.CreateContextMenuItem("Zoom in", null, CoreWebView2ContextMenuItemKind.Command);
-				zoomInItem.CustomItemSelected += (_, __) => 
+				if (!_appSettings.CustomZoomMenuEnabled || _closing) return;
+				try
 				{
-					WebView.ZoomFactor = Math.Min(maxZoom, WebView.ZoomFactor + _zoomStep);
-				};
-
-				var zoomOutItem = env.CreateContextMenuItem("Zoom out", null, CoreWebView2ContextMenuItemKind.Command);
-				zoomOutItem.CustomItemSelected += (_, __) => 
-				{
-					WebView.ZoomFactor = Math.Max(minZoom, WebView.ZoomFactor - _zoomStep);
-				};
-
-				var resetItem = env.CreateContextMenuItem("Reset zoom", null, CoreWebView2ContextMenuItemKind.Command);
-				resetItem.CustomItemSelected += (_, __) => 
-				{
-					WebView.ZoomFactor = 1.0;
-				};
-
-				var sep = env.CreateContextMenuItem(string.Empty, null, CoreWebView2ContextMenuItemKind.Separator);
-
-				e.MenuItems.Insert(0, sep);
-				e.MenuItems.Insert(0, resetItem);
-				e.MenuItems.Insert(0, zoomOutItem);
-				e.MenuItems.Insert(0, zoomInItem);
-			}
-			catch
-			{
-				// Safe-guard: if context menu APIs are not available, ignore
-			}
-		};
+					if (e.MenuItems.Count > 0) e.MenuItems.Insert(0, separator);
+					e.MenuItems.Insert(0, reset);
+					e.MenuItems.Insert(0, zoomOut);
+					e.MenuItems.Insert(0, zoomIn);
+				}
+				catch (COMException) { /* The browser dismissed the menu. */ }
+			};
+		}
+		catch (Exception ex) when (ex is NotImplementedException or COMException)
+		{
+			// An unavailable custom menu should not prevent browser startup.
+		}
 	}
 
 	private async void CoreWebView2_NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
@@ -961,10 +982,6 @@ public partial class MainWindow : Window
 			WebView.CoreWebView2.Settings.UserAgent = settings.UserAgent == UserAgentMode.Mobile
 				? mobileUa
 				: _desktopUserAgent;
-
-			_customZoomMenuEnabled = settings.CustomZoomMenuEnabled;
-			_zoomStep = settings.ZoomStep;
-			// Don't override current zoom factor when applying settings
 
 			// Window behavior
 			if (!settings.MinimizeToTray && _isHiddenToTray) RestoreFromTray();

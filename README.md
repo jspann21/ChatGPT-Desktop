@@ -22,7 +22,7 @@ ChatGPT Desktop gives ChatGPT its own streamlined Windows window. It keeps your 
 ### Keep your flow moving
 
 - **Persistent sign-in** — Use the same ChatGPT session across launches.
-- **Flexible viewing** — Resize the window, use keyboard or pinch zoom, and switch between desktop and mobile presentation.
+- **Flexible viewing** — Resize the window, pinch to zoom, or use Ctrl+Plus, Ctrl+Minus, and Ctrl+0 to zoom in, zoom out, and reset. Switch between desktop and mobile presentation in Settings.
 - **Launch with Windows** — Optionally make ChatGPT available as soon as you sign in.
 - **Minimize to the tray** — Keep ChatGPT running quietly in the notification area, with quick actions to restore it, open settings, or exit.
 - **Lower background activity** — The embedded browser can suspend work while the window is minimized.

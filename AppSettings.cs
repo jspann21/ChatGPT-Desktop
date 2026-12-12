@@ -184,6 +184,9 @@ namespace ChatGPTDesktop
             }
         }
 
+        internal static double ClampZoom(double value) =>
+            double.IsFinite(value) ? Math.Clamp(value, 0.5, 3.0) : 1.0;
+
         private void Normalize(bool applyMigrations)
         {
             // Version 1 enabled credential and form retention by default. Migrate to least-privilege defaults.
@@ -196,7 +199,7 @@ namespace ChatGPTDesktop
             SettingsVersion = CurrentSettingsVersion;
             CacheSizeCapMB = Math.Clamp(CacheSizeCapMB, 64, 4096);
             PeriodicCleanupDays = Math.Clamp(PeriodicCleanupDays, 1, 180);
-            ZoomFactor = double.IsFinite(ZoomFactor) ? Math.Clamp(ZoomFactor, 0.5, 3.0) : 1.0;
+            ZoomFactor = ClampZoom(ZoomFactor);
             ZoomStep = double.IsFinite(ZoomStep) ? Math.Clamp(ZoomStep, 0.05, 0.5) : 0.1;
 
             try
