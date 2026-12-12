@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using Screen = System.Windows.Forms.Screen;
 
 namespace ChatGPTDesktop
 {
@@ -9,6 +10,8 @@ namespace ChatGPTDesktop
     {
         private const double MinimumSavedWidth = 320;
         private const double MinimumSavedHeight = 300;
+        private const double TitleBarHeight = 38;
+        private const double CaptionButtonsWidth = 174;
 
         public double Left { get; set; }
         public double Top { get; set; }
@@ -36,9 +39,9 @@ namespace ChatGPTDesktop
                 {
                     var settings = JsonSerializer.Deserialize<WindowSettings>(json);
                     
-                    // Reject minimized metrics, corrupt values, and fully off-screen windows.
-                    if (settings != null && IsValidBounds(settings))
+                    if (settings != null && HasValidMetrics(settings))
                     {
+                        if (!HasReachableTitleBar(settings)) settings.CenterInWorkArea(SystemParameters.WorkArea);
                         return settings;
                     }
                 }
@@ -55,7 +58,7 @@ namespace ChatGPTDesktop
         {
             try
             {
-                if (!IsValidBounds(settings)) return;
+                if (!HasValidMetrics(settings) || !HasReachableTitleBar(settings)) return;
 
                 LocalDataSecurity.EnsurePrivateDirectory(SettingsDirectoryPath);
 
@@ -73,31 +76,38 @@ namespace ChatGPTDesktop
                    width >= MinimumSavedWidth && height >= MinimumSavedHeight;
         }
 
-        private static bool IsValidBounds(WindowSettings settings)
+        private static bool HasValidMetrics(WindowSettings settings) =>
+            double.IsFinite(settings.Left) && double.IsFinite(settings.Top) &&
+            IsValidSize(settings.Width, settings.Height) &&
+            settings.WindowState is WindowState.Normal or WindowState.Maximized;
+
+        private static bool HasReachableTitleBar(WindowSettings settings)
         {
-            if (!double.IsFinite(settings.Left) || !double.IsFinite(settings.Top) ||
-                !IsValidSize(settings.Width, settings.Height))
+            // The virtual desktop can include gaps between displays. Require a draggable
+            // part of the caption on one real monitor, excluding the buttons on the right.
+            var caption = new Rect(settings.Left, settings.Top, settings.Width - CaptionButtonsWidth, TitleBarHeight);
+            return Screen.AllScreens.Any(screen =>
             {
-                return false;
-            }
+                Rect visible = Rect.Intersect(GetWorkArea(screen), caption);
+                return visible.Width >= 32 && visible.Height >= 20;
+            });
+        }
 
-            if (settings.WindowState != WindowState.Normal &&
-                settings.WindowState != WindowState.Maximized)
-            {
-                return false;
-            }
+        internal static Rect GetWorkArea(Screen screen)
+        {
+            // Screen uses device pixels. WPF uses system-DPI-adjusted desktop coordinates.
+            if (Screen.PrimaryScreen is not { } primary) return SystemParameters.WorkArea;
+            double scale = SystemParameters.PrimaryScreenWidth / primary.Bounds.Width;
+            var area = screen.WorkingArea;
+            return new Rect(area.Left * scale, area.Top * scale, area.Width * scale, area.Height * scale);
+        }
 
-            // Window coordinates and SystemParameters are both WPF device-independent pixels.
-            var virtualScreen = new Rect(
-                SystemParameters.VirtualScreenLeft,
-                SystemParameters.VirtualScreenTop,
-                SystemParameters.VirtualScreenWidth,
-                SystemParameters.VirtualScreenHeight);
-            var windowBounds = new Rect(settings.Left, settings.Top, settings.Width, settings.Height);
-            Rect visibleBounds = Rect.Intersect(virtualScreen, windowBounds);
-
-            // Keep enough of the title area reachable to recover a partly off-screen window.
-            return !visibleBounds.IsEmpty && visibleBounds.Width >= 32 && visibleBounds.Height >= 32;
+        private void CenterInWorkArea(Rect area)
+        {
+            Width = Math.Min(Width, area.Width);
+            Height = Math.Min(Height, area.Height);
+            Left = area.Left + (area.Width - Width) / 2;
+            Top = area.Top + (area.Height - Height) / 2;
         }
     }
 }

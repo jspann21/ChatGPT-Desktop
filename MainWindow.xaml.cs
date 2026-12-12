@@ -97,6 +97,9 @@ public partial class MainWindow : Window
 	{
 		if (_savedSettings == null)
 		{
+			var area = WindowSettings.GetWorkArea(Screen.FromPoint(System.Windows.Forms.Cursor.Position));
+			Width = Math.Min(Width, area.Width);
+			Height = Math.Min(Height, area.Height);
 			WindowStartupLocation = WindowStartupLocation.CenterScreen;
 			return;
 		}
