@@ -1,0 +1,40 @@
+<Window x:Class="ChatGPTDesktop.ActionDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Width="452" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStyle="None" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="#16191A" Foreground="#F3F6F6" FontFamily="Segoe UI Variable Text, Segoe UI"
+        SnapsToDevicePixels="True" UseLayoutRounding="True"
+        FocusManager.FocusedElement="{Binding ElementName=Dismiss}">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="50" ResizeBorderThickness="0" GlassFrameThickness="0"
+                            CornerRadius="10" UseAeroCaptionButtons="False"/>
+    </shell:WindowChrome.WindowChrome>
+    <Border BorderThickness="1" BorderBrush="#414749">
+        <StackPanel>
+            <DockPanel Margin="21,12,9,0">
+                <Button DockPanel.Dock="Right" Style="{StaticResource DialogClose}" Click="Close_Click"
+                        KeyboardNavigation.TabIndex="2" AutomationProperties.Name="Dismiss dialog"/>
+                <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
+                           FontWeight="SemiBold" FontSize="18" VerticalAlignment="Center"
+                           TextWrapping="Wrap" Margin="0,0,8,0" AutomationProperties.HeadingLevel="Level1"/>
+            </DockPanel>
+            <ScrollViewer MaxHeight="260" Margin="21,7,16,22" Focusable="False" VerticalScrollBarVisibility="Auto">
+                <ScrollViewer.Resources>
+                    <Style TargetType="ScrollBar" BasedOn="{StaticResource DialogScrollBar}"/>
+                </ScrollViewer.Resources>
+                <TextBlock x:Name="Description" Foreground="#C6CECF" FontSize="14" LineHeight="21"
+                           TextWrapping="Wrap" Margin="0,0,5,0"/>
+            </ScrollViewer>
+            <Border Background="#111415" BorderThickness="0,1,0,0" BorderBrush="{StaticResource DialogLine}">
+                <WrapPanel HorizontalAlignment="Right" Margin="10,10,16,10">
+                    <Button x:Name="Dismiss" Style="{StaticResource DialogAction}" MinWidth="92" Margin="6,4,0,4"
+                            KeyboardNavigation.TabIndex="0" IsDefault="True" IsCancel="True"/>
+                    <Button x:Name="Confirm" Style="{StaticResource DialogPrimary}" MinWidth="92" Margin="10,4,0,4"
+                            KeyboardNavigation.TabIndex="1" Click="Confirm_Click"/>
+                </WrapPanel>
+            </Border>
+        </StackPanel>
+    </Border>
+</Window>

@@ -183,49 +183,39 @@ namespace ChatGPTDesktop
             {
                 saved.RunAtStartup = _settings.RunAtStartup;
                 AppSettings.Update(current => current.RunAtStartup = _settings.RunAtStartup);
-                System.Windows.MessageBox.Show(this,
-                    "Windows could not change Launch at sign-in. Your other settings were saved.",
-                    "Launch at sign-in", MessageBoxButton.OK, MessageBoxImage.Warning);
+                ActionDialog.Inform(this, "Launch at sign-in",
+                    "Windows could not change Launch at sign-in. Your other settings were saved.");
             }
 
             bool reloadNeeded = false;
             try { reloadNeeded = _main.ApplySettings(saved, edited.ZoomFactor != _settings.ZoomFactor); }
             catch
             {
-                System.Windows.MessageBox.Show(this,
-                    "Your settings were saved, but some could not be applied. Reopen the app to try again.",
-                    "Settings", MessageBoxButton.OK, MessageBoxImage.Warning);
+                ActionDialog.Inform(this, "Settings saved",
+                    "Some changes could not be applied. Reopen the app to try again.");
             }
 
             if (edited.HardwareAccelerationEnabled != _settings.HardwareAccelerationEnabled &&
                 _main.HardwareRestartRequired)
             {
-                var restart = System.Windows.MessageBox.Show(
-                    this,
-                    "Close other ChatGPT Desktop windows first to apply the hardware change. Restart this window now? Unsent text may be lost.",
-                    "Restart required",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Information,
-                    MessageBoxResult.No);
-
-                if (restart == MessageBoxResult.Yes)
+                string message = "Close other ChatGPT Desktop windows first to apply the hardware change. " +
+                    "Restarting now may discard unsent text.";
+                if (reloadNeeded) message += " Page settings will apply on the next load.";
+                if (ActionDialog.Ask(this, "Restart this window?", message, "Restart now", "Later"))
                 {
                     DialogResult = true;
                     _main.RestartApplication();
                     return;
                 }
             }
-
-            if (reloadNeeded && System.Windows.MessageBox.Show(this,
-                "Reload to apply the new page settings now? Unsent text may be lost. Choose No to wait for the next page load.",
-                "Page and zoom", MessageBoxButton.YesNo, MessageBoxImage.Question,
-                MessageBoxResult.No) == MessageBoxResult.Yes)
+            else if (reloadNeeded && ActionDialog.Ask(this, "Reload this page?",
+                "Your settings are saved. Reloading now may discard unsent text. You can also wait until the next page load.",
+                "Reload now", "Later"))
             {
                 try { _main.WebView.Reload(); }
                 catch
                 {
-                    System.Windows.MessageBox.Show(this, "Reopen the app to apply the new page settings.",
-                        "Reload unavailable", MessageBoxButton.OK, MessageBoxImage.Information);
+                    ActionDialog.Inform(this, "Reload unavailable", "Reopen the app to apply the new page settings.");
                 }
             }
 
@@ -321,15 +311,10 @@ namespace ChatGPTDesktop
 
         private async void ClearAllDataNow_Click(object sender, RoutedEventArgs e)
         {
-            if (System.Windows.MessageBox.Show(
-                    this,
-                    "This removes cookies, history, saved passwords, autofill, permissions, and site data from the shared app profile. " +
-                    "Downloaded files will stay on disk. This page will reload and you may lose unsent text. " +
-                    "Close other windows first if you have private chats open there. Continue?",
-                    "Clear all browsing data",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning,
-                    MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (!ActionDialog.Ask(this, "Clear all browsing data?",
+                "This removes cookies, site data, history, cache, saved passwords, autofill and permissions from the shared app profile. " +
+                "Downloaded files and chats in your account stay. This page will reload and you may lose unsent text. " +
+                "Close other windows first if you have private chats open there.", "Clear all data", destructive: true))
             {
                 return;
             }

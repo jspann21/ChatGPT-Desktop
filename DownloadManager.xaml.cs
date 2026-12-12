@@ -166,16 +166,14 @@ namespace ChatGPTDesktop
         {
             if (Row(sender) is not { CanOpen: true } item || !CheckFile(item.FilePath)) return;
             if (WebSecurityPolicy.IsPotentiallyExecutableDownload(item.FilePath) &&
-                System.Windows.MessageBox.Show(
-                    this,
-                    $"“{item.FileName}” can run code or change your computer. Open it only if you trust its source. Continue?",
-                    "Potentially unsafe download",
-                    MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                !ActionDialog.Ask(this, "Open this file?",
+                    $"“{item.FileName}” can run code or change your computer. Open it only if you trust its source.",
+                    "Open file", destructive: true))
             {
                 return;
             }
             try { using var process = Process.Start(new ProcessStartInfo(item.FilePath) { UseShellExecute = true }); }
-            catch { System.Windows.MessageBox.Show(this, "Windows could not open this file.", "Open download"); }
+            catch { ActionDialog.Inform(this, "Open download", "Windows could not open this file."); }
         }
 
         private void OpenFolder_Click(object sender, RoutedEventArgs e)
@@ -186,9 +184,8 @@ namespace ChatGPTDesktop
         private bool CheckFile(string path)
         {
             if (File.Exists(path)) return true;
-            System.Windows.MessageBox.Show(IsVisible ? this : Owner,
-                $"Windows could not find “{Path.GetFileName(path)}”. It may have been moved or deleted.",
-                "File unavailable", MessageBoxButton.OK, MessageBoxImage.Information);
+            ActionDialog.Inform(IsVisible ? this : Owner, "File unavailable",
+                $"Windows could not find “{Path.GetFileName(path)}”. It may have been moved or deleted.");
             return false;
         }
 
@@ -204,8 +201,8 @@ namespace ChatGPTDesktop
             }
             catch
             {
-                System.Windows.MessageBox.Show(IsVisible ? this : Owner,
-                    "Windows could not show the downloaded file in File Explorer.", "Show in folder");
+                ActionDialog.Inform(IsVisible ? this : Owner, "Show in folder",
+                    "Windows could not show the downloaded file in File Explorer.");
             }
         }
 
@@ -229,8 +226,7 @@ namespace ChatGPTDesktop
             try { action(); }
             catch (Exception ex) when (ex is InvalidOperationException or COMException or NotImplementedException)
             {
-                System.Windows.MessageBox.Show(this, "This download could not be updated. Try again.", "Downloads",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                ActionDialog.Inform(this, "Downloads", "This download could not be updated. Try again.");
             }
         }
     }

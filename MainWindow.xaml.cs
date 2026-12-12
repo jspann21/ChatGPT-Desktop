@@ -49,6 +49,7 @@ public partial class MainWindow : Window
 	internal bool HardwareRestartRequired =>
 		_sessionHardwareAcceleration != null && _sessionHardwareAcceleration.WaitOne(0) != _appSettings.HardwareAccelerationEnabled;
 	private bool _closing;
+	private bool _confirmingClose;
 	private bool _exitCleanupPending;
 	private bool _restartRequested;
 	private bool _checkingCache;
@@ -687,9 +688,8 @@ public partial class MainWindow : Window
 	private void ReportDownloadFailure()
 	{
 		if (!_closing)
-			System.Windows.MessageBox.Show(this,
-				"The download could not be saved. Choose a different name or check access to the download folder.",
-				"Download canceled", MessageBoxButton.OK, MessageBoxImage.Warning);
+			ActionDialog.Inform(this, "Download canceled",
+				"The download could not be saved. Choose a different name or check access to the download folder.");
 	}
 
 	private async void CoreWebView2_SaveAsUIShowing(object? sender, CoreWebView2SaveAsUIShowingEventArgs e)
@@ -932,22 +932,28 @@ public partial class MainWindow : Window
 
 	private async void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
 	{
-		if (_closing)
+		if (_confirmingClose || _closing)
 		{
-			e.Cancel = _exitCleanupPending;
+			e.Cancel = _confirmingClose || _exitCleanupPending;
 			return;
 		}
 
-		if (_downloadManager?.HasActiveDownloads == true)
+		bool deferredForDownloads = _downloadManager?.HasActiveDownloads == true;
+		if (deferredForDownloads)
 		{
+			// WPF forbids Show (including restoring from the tray) and a second Close
+			// inside Closing. Unwind it before opening a modal dispatcher loop.
+			e.Cancel = true;
+			_confirmingClose = true;
+			await System.Windows.Threading.Dispatcher.Yield();
 			if (_isHiddenToTray) RestoreFromTray();
 			if (WindowState == WindowState.Minimized) WindowState = _lastVisibleWindowState;
-			if (System.Windows.MessageBox.Show(this,
-				"Closing this window will stop its active and paused downloads. Close anyway?",
-				"Downloads in progress", MessageBoxButton.YesNo, MessageBoxImage.Warning,
-				MessageBoxResult.No) != MessageBoxResult.Yes)
+			bool stop = ActionDialog.Ask(this, "Stop downloads and close?",
+				"Closing this window will stop its active and paused downloads. You may have to start them again.",
+				"Stop and close", "Keep open", destructive: true);
+			_confirmingClose = false;
+			if (!stop)
 			{
-				e.Cancel = true;
 				_restartRequested = false;
 				ShowDownloadManager();
 				return;
@@ -964,7 +970,11 @@ public partial class MainWindow : Window
 
 		// Other app windows can change the shared profile's exit preference.
 		bool clearOnExit = AppSettings.LoadOrDefault(_appSettings).ClearBrowsingDataOnExit;
-		if (!clearOnExit && _profileCleanup.CurrentCount > 0) return;
+		if (!clearOnExit && _profileCleanup.CurrentCount > 0)
+		{
+			if (deferredForDownloads) Close();
+			return;
+		}
 		e.Cancel = true;
 		_exitCleanupPending = true;
 
