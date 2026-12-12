@@ -579,14 +579,14 @@
                                             <Grid>
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                 <StackPanel><TextBlock Style="{StaticResource CardTitle}" Text="Clear cache"/><TextBlock Style="{StaticResource CardDescription}" Text="Remove temporary files while keeping cookies and sign-ins."/></StackPanel>
-                                                <Button Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="Clear cache" Click="ClearCacheNow_Click"/>
+                                                <Button x:Name="ClearCacheButton" Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="Clear cache" Click="ClearCacheNow_Click"/>
                                             </Grid>
                                         </Border>
                                         <Border Style="{StaticResource LastSettingRow}">
                                             <Grid>
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                 <StackPanel><TextBlock Style="{StaticResource CardTitle}" Text="Clear all browsing data"/><TextBlock Style="{StaticResource CardDescription}" Text="Remove cookies, storage, permissions, and cached files."/></StackPanel>
-                                                <Button Grid.Column="1" Style="{StaticResource DangerButton}" Content="Clear all data" Click="ClearAllDataNow_Click"/>
+                                                <Button x:Name="ClearAllDataButton" Grid.Column="1" Style="{StaticResource DangerButton}" Content="Clear all data" Click="ClearAllDataNow_Click"/>
                                             </Grid>
                                         </Border>
                                     </StackPanel>
@@ -605,7 +605,7 @@
                                Foreground="{StaticResource SettingsMuted}" FontSize="12"/>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,24,0">
                         <Button Style="{StaticResource SecondaryButton}" Content="Cancel" IsCancel="True" Margin="0,0,9,0"/>
-                        <Button Style="{StaticResource PrimaryButton}" Content="Save changes" IsDefault="True" Click="Save_Click"/>
+                        <Button x:Name="SaveButton" Style="{StaticResource PrimaryButton}" Content="Save changes" IsDefault="True" Click="Save_Click"/>
                     </StackPanel>
                 </Grid>
             </Border>

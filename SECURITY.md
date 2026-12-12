@@ -28,7 +28,7 @@ The app gives the current user, `SYSTEM`, and local administrators access to the
 The settings page provides:
 
 - **Clear cache**, which removes disk cache and CacheStorage without deleting cookies.
-- **Clear all browsing data**, which asks for confirmation and clears the WebView2 profile data available through the WebView2 API.
+- **Clear all browsing data** asks for confirmation and clears the shared WebView2 profile, including saved passwords and autofill data. It reloads the current window and removes finished entries from its download manager. Downloaded files and active transfers stay in place. Other open windows may still display previously loaded chats until refreshed or closed.
 - **Clear private data on exit**, which signs the user out and removes cookies, site storage, service workers, cache, history, download history, and saved permission decisions on every close. Password/autofill settings are controlled separately.
 
 ## Native/web trust boundary

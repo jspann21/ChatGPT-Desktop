@@ -5,7 +5,6 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
-using Button = System.Windows.Controls.Button;
 using RadioButton = System.Windows.Controls.RadioButton;
 
 namespace ChatGPTDesktop
@@ -226,49 +225,45 @@ namespace ChatGPTDesktop
             catch { }
         }
 
-        private async void ClearCacheNow_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                if (sender is Button button) button.IsEnabled = false;
-                SaveHint.Text = "Clearing temporary browser data…";
-                await _main.WebView.CoreWebView2.Profile.ClearBrowsingDataAsync(
-                    CoreWebView2BrowsingDataKinds.DiskCache |
-                    CoreWebView2BrowsingDataKinds.CacheStorage);
-                SaveHint.Text = "Cache cleared.";
-                if (sender is Button completedButton) completedButton.IsEnabled = true;
-            }
-            catch
-            {
-                SaveHint.Text = "The cache could not be cleared right now.";
-                if (sender is Button button) button.IsEnabled = true;
-            }
-        }
+        private async void ClearCacheNow_Click(object sender, RoutedEventArgs e) =>
+            await ClearDataAsync(allData: false);
 
         private async void ClearAllDataNow_Click(object sender, RoutedEventArgs e)
         {
             if (System.Windows.MessageBox.Show(
                     this,
-                    "This will remove cookies, saved sessions, permissions, and cached site data. You will need to sign in again. Continue?",
+                    "This removes cookies, history, saved passwords, autofill, permissions, and site data from the shared app profile. " +
+                    "Downloaded files will stay on disk. This page will reload and you may lose unsent text. " +
+                    "Close other windows first if you have private chats open there. Continue?",
                     "Clear all browsing data",
                     MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                    MessageBoxImage.Warning,
+                    MessageBoxResult.No) != MessageBoxResult.Yes)
             {
                 return;
             }
 
+            await ClearDataAsync(allData: true);
+        }
+
+        private async Task ClearDataAsync(bool allData)
+        {
+            SaveButton.IsEnabled = ClearCacheButton.IsEnabled = ClearAllDataButton.IsEnabled = false;
             try
             {
-                if (sender is Button button) button.IsEnabled = false;
-                SaveHint.Text = "Clearing all browsing data…";
-                await _main.WebView.CoreWebView2.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.AllProfile);
-                SaveHint.Text = "All browsing data cleared.";
-                if (sender is Button completedButton) completedButton.IsEnabled = true;
+                SaveHint.Text = allData ? "Clearing all browsing data…" : "Clearing temporary browser data…";
+                await _main.ClearBrowsingDataAsync(allData
+                    ? CoreWebView2BrowsingDataKinds.AllProfile
+                    : CoreWebView2BrowsingDataKinds.DiskCache | CoreWebView2BrowsingDataKinds.CacheStorage);
+                SaveHint.Text = allData ? "All browsing data cleared." : "Cache cleared.";
             }
             catch
             {
-                SaveHint.Text = "Browsing data could not be cleared right now.";
-                if (sender is Button button) button.IsEnabled = true;
+                SaveHint.Text = allData ? "Could not finish clearing browsing data." : "Could not clear the cache.";
+            }
+            finally
+            {
+                SaveButton.IsEnabled = ClearCacheButton.IsEnabled = ClearAllDataButton.IsEnabled = true;
             }
         }
     }

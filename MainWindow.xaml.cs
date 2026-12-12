@@ -54,6 +54,7 @@ public partial class MainWindow : Window
 	private bool _exitCleanupPending;
 	private bool _restartRequested;
 	private bool _checkingCache;
+	private readonly SemaphoreSlim _profileCleanup = new(1, 1);
 	private bool _didShowAfterInit = false;
 	private int _startupNavigationRetryCount;
 	private ulong? _currentNavigationId;
@@ -611,7 +612,7 @@ public partial class MainWindow : Window
 			if (latest.CacheSizeCapMB != settings.CacheSizeCapMB ||
 				!BrowserCache.IsCheckDue(latest, DateTime.UtcNow)) return;
 			if (overLimit)
-				await profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache);
+				await ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache);
 
 			if (_closing) return;
 			var saved = AppSettings.Update(current =>
@@ -627,6 +628,24 @@ public partial class MainWindow : Window
 			// Leave the timestamp unchanged so the next tick retries failed checks.
 		}
 		finally { _checkingCache = false; }
+	}
+
+	internal async Task ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds kinds)
+	{
+		// Do not race manual profile deletion with an automatic cache check or exit.
+		await _profileCleanup.WaitAsync();
+		try
+		{
+			await WebView.CoreWebView2.Profile.ClearBrowsingDataAsync(kinds);
+			if (kinds == CoreWebView2BrowsingDataKinds.AllProfile && !_closing)
+			{
+				_downloadManager?.ClearFinishedDownloads();
+				ApplyBrowserPreferences(updateUserAgent: false);
+				// Deleting cookies does not replace the signed-in document already on screen.
+				NavigateToChatGpt(bypassCache: true);
+			}
+		}
+		finally { _profileCleanup.Release(); }
 	}
 
 	private void CoreWebView2_PermissionRequested(object? sender, CoreWebView2PermissionRequestedEventArgs e)
@@ -859,7 +878,8 @@ public partial class MainWindow : Window
 		DisposeTrayIcon();
 
 		// Other app windows can change the shared profile's exit preference.
-		if (!AppSettings.LoadOrDefault(_appSettings).ClearBrowsingDataOnExit) return;
+		bool clearOnExit = AppSettings.LoadOrDefault(_appSettings).ClearBrowsingDataOnExit;
+		if (!clearOnExit && _profileCleanup.CurrentCount > 0) return;
 		e.Cancel = true;
 		_exitCleanupPending = true;
 
@@ -867,12 +887,22 @@ public partial class MainWindow : Window
 		await System.Windows.Threading.Dispatcher.Yield();
 		try
 		{
+			if (!clearOnExit)
+			{
+				// An explicit clear can outlive the settings dialog. Let it finish
+				// before disposing the WebView even if automatic clearing is off.
+				Hide();
+				await _profileCleanup.WaitAsync();
+				_profileCleanup.Release();
+				return;
+			}
+
 			if (WebView.CoreWebView2 == null)
 				await (_webViewInitialization ??= InitializeWebViewAsync());
 			var browser = WebView.CoreWebView2 ?? throw new InvalidOperationException("Browser unavailable.");
 			Hide();
 			try { browser.Stop(); } catch { }
-			await browser.Profile.ClearBrowsingDataAsync(ExitBrowsingDataKinds);
+			await ClearBrowsingDataAsync(ExitBrowsingDataKinds);
 		}
 		catch
 		{

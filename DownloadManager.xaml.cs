@@ -94,6 +94,14 @@ namespace ChatGPTDesktop
 
         private void CloseWindow_Click(object sender, RoutedEventArgs e) => Close();
 
+        internal void ClearFinishedDownloads()
+        {
+            for (int i = Items.Count - 1; i >= 0; i--)
+            {
+                if (!Items[i].CanCancel) Items.RemoveAt(i);
+            }
+        }
+
         internal void TrackDownload(CoreWebView2DownloadOperation op, DownloadDestination destination, bool revealOnCompletion)
         {
             var item = new DownloadItem
