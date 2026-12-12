@@ -256,13 +256,9 @@ public partial class MainWindow : Window
 		catch { }
 
 		_desktopUserAgent = WebView.CoreWebView2.Settings.UserAgent;
-		string mobileUa = CreateMobileUserAgent(env.BrowserVersionString);
 		WebView.CoreWebView2.Settings.IsStatusBarEnabled = false;
-		WebView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = _appSettings.DefaultContextMenuEnabled;
 		WebView.CoreWebView2.Settings.AreDevToolsEnabled = false;
 		WebView.CoreWebView2.Settings.AreBrowserAcceleratorKeysEnabled = false;
-		WebView.CoreWebView2.Settings.IsZoomControlEnabled = _appSettings.KeyboardZoomEnabled;
-		try { WebView.CoreWebView2.Settings.IsPinchZoomEnabled = _appSettings.PinchZoomEnabled; } catch { }
 		WebView.CoreWebView2.Settings.AreDefaultScriptDialogsEnabled = false;
 		WebView.CoreWebView2.Settings.AreHostObjectsAllowed = false;
 		WebView.CoreWebView2.Settings.IsWebMessageEnabled = false;
@@ -278,23 +274,7 @@ public partial class MainWindow : Window
 				"Content-Type: text/plain\r\nCache-Control: no-store");
 		};
 		
-		// WebView2 owns any optional password/autofill storage; this app never receives those values.
-		try
-		{
-			WebView.CoreWebView2.Settings.IsPasswordAutosaveEnabled = _appSettings.EnablePasswordAutosave;
-		}
-		catch { /* Older runtimes may not expose Settings.IsPasswordAutosaveEnabled */ }
-		try
-		{
-			WebView.CoreWebView2.Profile.IsPasswordAutosaveEnabled = _appSettings.EnablePasswordAutosave;
-			WebView.CoreWebView2.Profile.IsGeneralAutofillEnabled = _appSettings.EnableGeneralAutofill;
-			WebView.CoreWebView2.Profile.PreferredTrackingPreventionLevel = CoreWebView2TrackingPreventionLevel.Balanced;
-		}
-		catch { /* Profile API not available on older runtimes */ }
-
-		WebView.CoreWebView2.Settings.UserAgent = _appSettings.UserAgent == UserAgentMode.Mobile
-			? mobileUa
-			: _desktopUserAgent;
+		ApplyBrowserPreferences(_appSettings.UserAgent == UserAgentMode.Mobile);
 
 		// A cold launch can occasionally be redirected to the root of an internal
 		// gateway, which returns a terminal 404. Do not reveal that page as a
@@ -940,39 +920,39 @@ public partial class MainWindow : Window
 		ResizeMode = _appSettings.ResizableWindow ? ResizeMode.CanResize : ResizeMode.CanMinimize;
 	}
 
-	public void ApplySettings(AppSettings settings)
+	private void ApplyBrowserPreferences(bool updateUserAgent)
 	{
+		var browser = WebView.CoreWebView2;
+		var preferences = browser.Settings;
+		// A second window may have changed the shared profile while WebView2 started.
+		var shared = AppSettings.LoadOrDefault(_appSettings);
+		preferences.IsPasswordAutosaveEnabled = shared.EnablePasswordAutosave;
+		preferences.IsGeneralAutofillEnabled = shared.EnableGeneralAutofill;
+		browser.Profile.PreferredTrackingPreventionLevel = CoreWebView2TrackingPreventionLevel.Balanced;
+		preferences.AreDefaultContextMenusEnabled = _appSettings.DefaultContextMenuEnabled;
+		preferences.IsZoomControlEnabled = _appSettings.KeyboardZoomEnabled;
+		preferences.IsPinchZoomEnabled = _appSettings.PinchZoomEnabled;
+		if (updateUserAgent)
+		{
+			preferences.UserAgent = _appSettings.UserAgent == UserAgentMode.Mobile
+				? CreateMobileUserAgent(browser.Environment.BrowserVersionString)
+				: _desktopUserAgent;
+		}
+	}
+
+	internal bool ApplySettings(AppSettings settings)
+	{
+		bool presentationChanged = settings.UserAgent != _appSettings.UserAgent;
 		_appSettings = settings;
 		ApplyResizeMode();
-		try
-		{
-			WebView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = settings.DefaultContextMenuEnabled;
-			WebView.CoreWebView2.Settings.IsZoomControlEnabled = settings.KeyboardZoomEnabled;
-			try { WebView.CoreWebView2.Settings.IsPinchZoomEnabled = settings.PinchZoomEnabled; } catch { }
+		if (!settings.MinimizeToTray && _isHiddenToTray) RestoreFromTray();
+		ApplyTheme(settings.Theme);
 
-			try { WebView.CoreWebView2.Settings.IsPasswordAutosaveEnabled = settings.EnablePasswordAutosave; } catch { }
-			try
-			{
-				WebView.CoreWebView2.Profile.IsPasswordAutosaveEnabled = settings.EnablePasswordAutosave;
-				WebView.CoreWebView2.Profile.IsGeneralAutofillEnabled = settings.EnableGeneralAutofill;
-			}
-			catch { }
-
-			// UA switch (requires reload to fully take effect)
-			string mobileUa = CreateMobileUserAgent(WebView.CoreWebView2.Environment.BrowserVersionString);
-			WebView.CoreWebView2.Settings.UserAgent = settings.UserAgent == UserAgentMode.Mobile
-				? mobileUa
-				: _desktopUserAgent;
-
-			// Window behavior
-			if (!settings.MinimizeToTray && _isHiddenToTray) RestoreFromTray();
-
-			ApplyTheme(settings.Theme);
-			_ = UpdateBrowserActivityAsync();
-			_ = MaybeRunPeriodicCleanupAsync();
-
-		}
-		catch { }
+		if (WebView.CoreWebView2 == null) return false;
+		_ = UpdateBrowserActivityAsync();
+		_ = MaybeRunPeriodicCleanupAsync();
+		ApplyBrowserPreferences(presentationChanged);
+		return presentationChanged;
 	}
 
 	public void RestartApplication()

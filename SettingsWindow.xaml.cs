@@ -130,7 +130,14 @@ namespace ChatGPTDesktop
                     "Launch at sign-in", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
 
-            _main.ApplySettings(saved);
+            bool presentationChanged = false;
+            try { presentationChanged = _main.ApplySettings(saved); }
+            catch
+            {
+                System.Windows.MessageBox.Show(this,
+                    "Your settings were saved, but some could not be applied. Reopen the app to try again.",
+                    "Settings", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
 
             if (edited.HardwareAccelerationEnabled != _settings.HardwareAccelerationEnabled &&
                 _main.HardwareRestartRequired)
@@ -147,6 +154,19 @@ namespace ChatGPTDesktop
                     DialogResult = true;
                     _main.RestartApplication();
                     return;
+                }
+            }
+
+            if (presentationChanged && System.Windows.MessageBox.Show(this,
+                "Reload this page to apply the new presentation mode? Unsent text may be lost. You can also wait until the next page load.",
+                "Presentation mode", MessageBoxButton.YesNo, MessageBoxImage.Question,
+                MessageBoxResult.No) == MessageBoxResult.Yes)
+            {
+                try { _main.WebView.Reload(); }
+                catch
+                {
+                    System.Windows.MessageBox.Show(this, "Reopen the app to apply the new presentation mode.",
+                        "Reload unavailable", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
             }
 
