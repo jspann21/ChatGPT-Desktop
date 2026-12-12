@@ -132,11 +132,12 @@ namespace ChatGPTDesktop
 
             _main.ApplySettings(saved);
 
-            if (edited.HardwareAccelerationEnabled != _settings.HardwareAccelerationEnabled)
+            if (edited.HardwareAccelerationEnabled != _settings.HardwareAccelerationEnabled &&
+                _main.HardwareRestartRequired)
             {
                 var restart = System.Windows.MessageBox.Show(
                     this,
-                    "The hardware acceleration change will take effect after ChatGPT Desktop restarts. Restart now?",
+                    "Hardware acceleration changes after all ChatGPT Desktop windows close. Close any other windows first. Restart this window now?",
                     "Restart required",
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Information);

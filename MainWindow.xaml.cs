@@ -47,6 +47,9 @@ public partial class MainWindow : Window
 	private bool _hasLastNormalBounds;
 	private bool _isApplyingWindowSettings;
 	private Task? _webViewInitialization;
+	private EventWaitHandle? _sessionHardwareAcceleration;
+	internal bool HardwareRestartRequired =>
+		_sessionHardwareAcceleration != null && _sessionHardwareAcceleration.WaitOne(0) != _appSettings.HardwareAccelerationEnabled;
 	private bool _closing;
 	private bool _exitCleanupPending;
 	private bool _restartRequested;
@@ -227,7 +230,13 @@ public partial class MainWindow : Window
 			ScrollBarStyle = CoreWebView2ScrollbarStyle.FluentOverlay,
 			EnableTrackingPrevention = true
 		};
-		if (!_appSettings.HardwareAccelerationEnabled)
+		// WebViews using one browser process must agree on startup arguments. The first
+		// window sets the mode. The named event retains that bit until the last window exits.
+		_sessionHardwareAcceleration = new EventWaitHandle(
+			_appSettings.HardwareAccelerationEnabled, EventResetMode.ManualReset,
+			"ChatGPTDesktop.BrowserHardwareAcceleration",
+			new NamedWaitHandleOptions { CurrentUserOnly = true, CurrentSessionOnly = false });
+		if (!_sessionHardwareAcceleration.WaitOne(0))
 		{
 			environmentOptions.AdditionalBrowserArguments = "--disable-gpu";
 		}
@@ -917,6 +926,7 @@ public partial class MainWindow : Window
 	protected override void OnClosed(EventArgs e)
 	{
 		try { WebView.Dispose(); } catch { }
+		_sessionHardwareAcceleration?.Dispose();
 		if (_restartRequested) StartReplacementProcess();
 		base.OnClosed(e);
 	}

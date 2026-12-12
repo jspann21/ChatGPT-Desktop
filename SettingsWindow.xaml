@@ -536,7 +536,7 @@
                                                             <TextBlock Text="RECOMMENDED" Foreground="#55CBAA" FontSize="9" FontWeight="Bold"/>
                                                         </Border>
                                                     </StackPanel>
-                                                    <TextBlock Style="{StaticResource CardDescription}" Text="Use your GPU for smoother rendering. Requires a restart."/>
+                                                    <TextBlock Style="{StaticResource CardDescription}" Text="Use your GPU for smoother rendering. Close all app windows and reopen to apply changes."/>
                                                 </StackPanel>
                                                 <CheckBox Grid.Column="1" x:Name="HardwareAccelerationCheck" Style="{StaticResource ToggleSwitch}"/>
                                             </Grid>
