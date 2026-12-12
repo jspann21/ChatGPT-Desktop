@@ -16,7 +16,7 @@
 
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome CaptionHeight="52"
-                            ResizeBorderThickness="7"
+                            ResizeBorderThickness="0"
                             GlassFrameThickness="0"
                             CornerRadius="10"
                             UseAeroCaptionButtons="False"/>
@@ -309,7 +309,7 @@
             </Grid.RowDefinitions>
 
             <Border Grid.Row="0" Background="#101213" BorderBrush="#242829" BorderThickness="0,0,0,1">
-                <Grid x:Name="TitleBar" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
@@ -319,7 +319,7 @@
                         <TextBlock Text="Settings" Margin="10,0,0,0" VerticalAlignment="Center"
                                    Foreground="#E7E9E9" FontSize="13" FontWeight="SemiBold"/>
                     </StackPanel>
-                    <Button Grid.Column="1" Style="{StaticResource WindowButton}" Margin="0,0,7,0"
+                    <Button Grid.Column="1" Style="{StaticResource WindowButton}" Margin="0,0,6,0"
                             ToolTip="Close" Click="CloseWindow_Click">
                         <TextBlock Style="{StaticResource IconText}" Text="&#xE8BB;"/>
                     </Button>
@@ -608,6 +608,7 @@
                     </StackPanel>
                 </Grid>
             </Border>
+            <Control Grid.RowSpan="3" Margin="-1" Style="{StaticResource WindowResizeFrame}"/>
         </Grid>
     </Border>
 </Window>

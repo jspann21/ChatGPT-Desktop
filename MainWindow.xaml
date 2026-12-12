@@ -3,14 +3,12 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:local="clr-namespace:ChatGPTDesktop"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         mc:Ignorable="d"
         Title="ChatGPT"
         Width="412" Height="915"
         MinWidth="320" MinHeight="300"
-        ResizeMode="CanResize"
         WindowStyle="None"
         Background="{DynamicResource ColorBgBrush}"
         WindowStartupLocation="Manual"
@@ -123,7 +121,7 @@
     </Window.Resources>
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome CaptionHeight="38"
-                            ResizeBorderThickness="8"
+                            ResizeBorderThickness="0"
                             GlassFrameThickness="0"
                             UseAeroCaptionButtons="False" />
     </shell:WindowChrome.WindowChrome>
@@ -135,7 +133,7 @@
 
         <!-- Title bar -->
         <Border Grid.Row="0" Background="#101213" BorderBrush="#242829" BorderThickness="0,0,0,1">
-            <Grid x:Name="TitleBar" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+            <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
@@ -147,7 +145,7 @@
                                Foreground="{DynamicResource ColorTextBrush}" FontWeight="SemiBold" FontSize="12"/>
                 </StackPanel>
 
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,3,0,0">
                     <ToggleButton x:Name="PinButton" Width="32" Height="28" Margin="0,0,2,0"
                                   ToolTip="Pin on top" Click="PinButton_Click"
                                   Style="{StaticResource TitleBarToggleStyle}"
@@ -166,7 +164,27 @@
                             shell:WindowChrome.IsHitTestVisibleInChrome="True">
                         <TextBlock Text="&#xE921;" FontFamily="Segoe Fluent Icons" FontSize="12"/>
                     </Button>
-                    <Button x:Name="CloseButton" Width="32" Height="28" Margin="0,0,5,0"
+                    <Button Width="32" Height="28" Margin="0,0,2,0"
+                            FontFamily="Segoe Fluent Icons" FontSize="12"
+                            AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}"
+                            Click="MaximizeRestoreButton_Click" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource TitleBarIconButtonStyle}">
+                                <Setter Property="Content" Value="&#xE922;"/>
+                                <Setter Property="ToolTip" Value="Maximize"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
+                                        <Setter Property="Content" Value="&#xE923;"/>
+                                        <Setter Property="ToolTip" Value="Restore down"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding ResizeMode, RelativeSource={RelativeSource AncestorType=Window}}" Value="CanMinimize">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                    <Button x:Name="CloseButton" Width="32" Height="28" Margin="0,0,6,0"
                             ToolTip="Close" Click="CloseButton_Click"
                             Style="{StaticResource TitleBarCloseButtonStyle}"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True">
@@ -176,41 +194,14 @@
             </Grid>
         </Border>
 
-        <!-- Web content -->
-        <Grid Grid.Row="1">
-            <wv2:WebView2 x:Name="WebView" DefaultBackgroundColor="#0F1011" Visibility="Collapsed"/>
-        </Grid>
+        <!-- Composition lets WPF hit-test the grips over the page without insetting the browser. -->
+        <wv2:WebView2CompositionControl x:Name="WebView" Grid.Row="1"
+                                        DefaultBackgroundColor="#0F1011"/>
 
-        <!-- Invisible resize handles overlay (ensures easy resizing on all edges and corners) -->
-        <Grid Grid.RowSpan="2">
-            <!-- Left -->
-            <Border Width="8" HorizontalAlignment="Left" VerticalAlignment="Stretch" Background="Transparent"
-                    Panel.ZIndex="1000" shell:WindowChrome.ResizeGripDirection="Left"/>
-            <!-- Right -->
-            <Border Width="8" HorizontalAlignment="Right" VerticalAlignment="Stretch" Background="Transparent"
-                    Panel.ZIndex="1000" shell:WindowChrome.ResizeGripDirection="Right"/>
-            <!-- Top -->
-            <Border Height="8" VerticalAlignment="Top" HorizontalAlignment="Stretch" Background="Transparent"
-                    Panel.ZIndex="1000" shell:WindowChrome.ResizeGripDirection="Top"/>
-            <!-- Bottom -->
-            <Border Height="8" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Background="Transparent"
-                    Panel.ZIndex="1000" shell:WindowChrome.ResizeGripDirection="Bottom"/>
-
-            <!-- Corners -->
-            <Border Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent"
-                    Panel.ZIndex="1001" shell:WindowChrome.ResizeGripDirection="TopLeft"/>
-            <Border Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Top" Background="Transparent"
-                    Panel.ZIndex="1001" shell:WindowChrome.ResizeGripDirection="TopRight"/>
-            <Border Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Bottom" Background="Transparent"
-                    Panel.ZIndex="1001" shell:WindowChrome.ResizeGripDirection="BottomLeft"/>
-            <Border Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="Transparent"
-                    Panel.ZIndex="1001" shell:WindowChrome.ResizeGripDirection="BottomRight"/>
-        </Grid>
         <!-- The startup experience lives in the real window so launch never creates a second surface. -->
         <Border x:Name="StartupOverlay"
                 Grid.RowSpan="2"
-                Background="#0F1011"
-                Panel.ZIndex="3000">
+                Background="#0F1011">
             <Border.Triggers>
                 <EventTrigger RoutedEvent="Loaded">
                     <BeginStoryboard>
@@ -257,5 +248,8 @@
                 </StackPanel>
             </StackPanel>
         </Border>
+
+        <!-- Leave the overlay scrollbar draggable while keeping the larger corner grips. -->
+        <Control Grid.RowSpan="2" Style="{StaticResource WindowResizeFrame}" BorderThickness="6,6,3,6"/>
     </Grid>
 </Window>

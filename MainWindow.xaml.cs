@@ -3,7 +3,6 @@ using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls.Primitives;
-using System.Windows.Input;
 using Microsoft.Web.WebView2.Core;
 using System.Windows.Forms;
 using System.Diagnostics;
@@ -78,12 +77,13 @@ public partial class MainWindow : Window
 		{
 			_lastNormalBounds = new Rect(savedSettings.Left, savedSettings.Top, savedSettings.Width, savedSettings.Height);
 			_hasLastNormalBounds = true;
-			_lastVisibleWindowState = savedSettings.WindowState == WindowState.Maximized
+			_lastVisibleWindowState = _appSettings.ResizableWindow && savedSettings.WindowState == WindowState.Maximized
 				? WindowState.Maximized
 				: WindowState.Normal;
 		}
 
 		ApplyInitialWindowPlacement();
+		ApplyResizeMode();
 	}
 
 	private void ApplyInitialWindowPlacement()
@@ -103,9 +103,6 @@ public partial class MainWindow : Window
 			Height = _savedSettings.Height;
 			Topmost = _savedSettings.IsTopmost;
 			PinButton.IsChecked = Topmost;
-			WindowState = _savedSettings.WindowState == WindowState.Maximized
-				? WindowState.Maximized
-				: WindowState.Normal;
 		}
 		finally
 		{
@@ -161,17 +158,12 @@ public partial class MainWindow : Window
 			{
 				EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
 			};
-			animation.Completed += (_, __) =>
-			{
-				StartupOverlay.Visibility = Visibility.Collapsed;
-				WebView.Visibility = Visibility.Visible;
-			};
+			animation.Completed += (_, __) => StartupOverlay.Visibility = Visibility.Collapsed;
 			StartupOverlay.BeginAnimation(UIElement.OpacityProperty, animation);
 		}
 		catch
 		{
 			StartupOverlay.Visibility = Visibility.Collapsed;
-			WebView.Visibility = Visibility.Visible;
 		}
 	}
 
@@ -216,6 +208,8 @@ public partial class MainWindow : Window
 			// Let separately launched app windows share the browser process and signed-in profile.
 			ExclusiveUserDataFolderAccess = false,
 			AllowSingleSignOnUsingOSPrimaryAccount = false,
+			// Keep scrollable content centered even when the page reserves a scrollbar gutter.
+			ScrollBarStyle = CoreWebView2ScrollbarStyle.FluentOverlay,
 			EnableTrackingPrevention = true
 		};
 		if (!_appSettings.HardwareAccelerationEnabled)
@@ -761,18 +755,14 @@ public partial class MainWindow : Window
 		return desiredPath;
 	}
 
-	private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-	{
-		if (e.ClickCount == 2)
-		{
-			return; // no maximize in fixed-size window
-		}
-		DragMove();
-	}
-
 	private void MinButton_Click(object sender, RoutedEventArgs e)
 	{
 		WindowState = WindowState.Minimized;
+	}
+
+	private void MaximizeRestoreButton_Click(object sender, RoutedEventArgs e)
+	{
+		WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
 	}
 
 	private void HideToTray()
@@ -919,10 +909,19 @@ public partial class MainWindow : Window
 		_trayIconImage = null;
 	}
 
+	private void ApplyResizeMode()
+	{
+		if (!_appSettings.ResizableWindow && WindowState == WindowState.Maximized)
+		{
+			WindowState = WindowState.Normal;
+		}
+		ResizeMode = _appSettings.ResizableWindow ? ResizeMode.CanResize : ResizeMode.CanMinimize;
+	}
+
 	public void ApplySettings(AppSettings settings)
 	{
 		_appSettings = settings;
-		ResizeMode = settings.ResizableWindow ? ResizeMode.CanResize : ResizeMode.NoResize;
+		ApplyResizeMode();
 		try
 		{
 			WebView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = settings.DefaultContextMenuEnabled;
@@ -1018,7 +1017,8 @@ public partial class MainWindow : Window
 	private void MainWindow_SourceInitialized(object? sender, EventArgs e)
 	{
 		NativeWindowStyle.Apply(this);
-		NativeWindowStyle.EnableAccessibleBottomResize(this);
+		// Create the native window at its saved normal bounds before maximizing on that monitor.
+		if (_lastVisibleWindowState == WindowState.Maximized) WindowState = WindowState.Maximized;
 		try
 		{
 			var src = (HwndSource?)PresentationSource.FromVisual(this);

@@ -15,7 +15,7 @@
         UseLayoutRounding="True">
 
     <shell:WindowChrome.WindowChrome>
-        <shell:WindowChrome CaptionHeight="48" ResizeBorderThickness="7"
+        <shell:WindowChrome CaptionHeight="48" ResizeBorderThickness="0"
                             GlassFrameThickness="0" CornerRadius="10"
                             UseAeroCaptionButtons="False"/>
     </shell:WindowChrome.WindowChrome>
@@ -149,7 +149,7 @@
             </Grid.RowDefinitions>
 
             <Border Grid.Row="0" Background="#101213" BorderBrush="#242829" BorderThickness="0,0,0,1">
-                <Grid MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
                         <Image Source="logo.ico" Width="21" Height="21"/>
@@ -233,7 +233,7 @@
             </Grid>
 
             <Border Grid.Row="2" Background="#101213" BorderBrush="#242829" BorderThickness="0,1,0,0">
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,20,0">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,24,2">
                     <Button Content="Open" Style="{StaticResource ActionButton}" Margin="0,0,7,0" Click="Open_Click"/>
                     <Button Content="Open folder" Style="{StaticResource ActionButton}" Margin="0,0,7,0" Click="OpenFolder_Click"/>
                     <Button Content="Pause" Style="{StaticResource ActionButton}" Margin="0,0,7,0" Click="Pause_Click"/>
@@ -241,6 +241,7 @@
                     <Button Content="Cancel" Style="{StaticResource DangerActionButton}" Click="Cancel_Click"/>
                 </StackPanel>
             </Border>
+            <Control Grid.RowSpan="3" Margin="-1" Style="{StaticResource WindowResizeFrame}"/>
         </Grid>
     </Border>
 </Window>
