@@ -66,6 +66,8 @@ namespace ChatGPTDesktop
 
         public static AppSettings Load() => LoadFromFile(SettingsFilePath, secureDirectory: true);
 
+        internal AppSettings Copy() => (AppSettings)MemberwiseClone();
+
         internal static AppSettings LoadFromFile(string settingsFilePath) =>
             LoadFromFile(settingsFilePath, secureDirectory: false);
 

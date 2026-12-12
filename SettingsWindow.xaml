@@ -345,13 +345,13 @@
                             <RadioButton x:Name="GeneralNav" Uid="0" Style="{StaticResource NavItem}" Tag="&#xE713;"
                                          Content="General" GroupName="SettingsNavigation" IsChecked="True"
                                          Checked="Navigation_Checked"/>
-                            <RadioButton Uid="1" Style="{StaticResource NavItem}" Tag="&#xE896;"
+                            <RadioButton x:Name="DownloadsNav" Uid="1" Style="{StaticResource NavItem}" Tag="&#xE896;"
                                          Content="Downloads" GroupName="SettingsNavigation"
                                          Checked="Navigation_Checked"/>
                             <RadioButton Uid="2" Style="{StaticResource NavItem}" Tag="&#xE72E;"
                                          Content="Privacy &amp; security" GroupName="SettingsNavigation"
                                          Checked="Navigation_Checked"/>
-                            <RadioButton Uid="3" Style="{StaticResource NavItem}" Tag="&#xE950;"
+                            <RadioButton x:Name="StorageNav" Uid="3" Style="{StaticResource NavItem}" Tag="&#xE950;"
                                          Content="Storage &amp; performance" GroupName="SettingsNavigation"
                                          Checked="Navigation_Checked"/>
                         </StackPanel>
@@ -599,10 +599,11 @@
 
             <Border Grid.Row="2" Background="#101213" BorderBrush="#242829" BorderThickness="0,1,0,0">
                 <Grid Margin="226,0,0,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <TextBlock x:Name="SaveHint" Text="Settings are saved locally on this device."
-                               Margin="36,0,0,0" VerticalAlignment="Center"
-                               Foreground="#697173" FontSize="11"/>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,24,0">
+                               Margin="36,0,12,0" VerticalAlignment="Center" TextWrapping="Wrap"
+                               Foreground="{StaticResource SettingsMuted}" FontSize="12"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,24,0">
                         <Button Style="{StaticResource SecondaryButton}" Content="Cancel" IsCancel="True" Margin="0,0,9,0"/>
                         <Button Style="{StaticResource PrimaryButton}" Content="Save changes" IsDefault="True" Click="Save_Click"/>
                     </StackPanel>

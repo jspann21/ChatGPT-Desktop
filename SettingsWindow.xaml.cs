@@ -1,10 +1,8 @@
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Threading.Tasks;
 using Microsoft.Web.WebView2.Core;
 using Button = System.Windows.Controls.Button;
 using RadioButton = System.Windows.Controls.RadioButton;
@@ -15,14 +13,12 @@ namespace ChatGPTDesktop
     {
         private readonly AppSettings _settings;
         private readonly MainWindow _main;
-        private readonly bool _hardwareAccelerationEnabledAtOpen;
 
         public SettingsWindow(MainWindow main, AppSettings settings)
         {
             InitializeComponent();
             _settings = settings;
             _main = main;
-            _hardwareAccelerationEnabledAtOpen = settings.HardwareAccelerationEnabled;
             SourceInitialized += (_, _) => NativeWindowStyle.Apply(this);
             LoadIntoUi();
         }
@@ -62,8 +58,6 @@ namespace ChatGPTDesktop
             AskWhereToSaveCheck.IsChecked = _settings.AskWhereToSaveDownloads;
             OpenFolderWhenDoneCheck.IsChecked = _settings.OpenFolderWhenDone;
 
-            // Theme selection removed; force dark
-            _settings.Theme = AppTheme.Dark;
             UserAgentCombo.SelectedIndex = _settings.UserAgent == UserAgentMode.Mobile ? 1 : 0;
             DefaultContextMenuCheck.IsChecked = _settings.DefaultContextMenuEnabled;
             ResizableWindowCheck.IsChecked = _settings.ResizableWindow;
@@ -78,37 +72,53 @@ namespace ChatGPTDesktop
 
         private void Save_Click(object sender, RoutedEventArgs e)
         {
-            _settings.EnablePasswordAutosave = PasswordAutosaveCheck.IsChecked == true;
-            _settings.EnableGeneralAutofill = GeneralAutofillCheck.IsChecked == true;
-            _settings.ClearBrowsingDataOnExit = ClearBrowsingDataOnExitCheck.IsChecked == true;
-            _settings.DefaultDownloadFolder = DownloadFolderText.Text;
-            _settings.AskWhereToSaveDownloads = AskWhereToSaveCheck.IsChecked == true;
-            _settings.OpenFolderWhenDone = OpenFolderWhenDoneCheck.IsChecked == true;
+            string folder = DownloadFolderText.Text.Trim();
+            if (!Path.IsPathFullyQualified(folder) || folder.IndexOfAny(Path.GetInvalidPathChars()) >= 0 ||
+                folder.AsSpan(Path.GetPathRoot(folder)!.Length).ContainsAny('*', '?', ':') || File.Exists(folder))
+            {
+                ShowInputError(DownloadsNav, DownloadFolderText, "Enter a full folder path or choose Browse.");
+                return;
+            }
+            if (!int.TryParse(CacheCapText.Text, out int cap) || cap is < 64 or > 4096)
+            {
+                ShowInputError(StorageNav, CacheCapText, "Enter a cache limit from 64 to 4096 MB.");
+                return;
+            }
+            if (!int.TryParse(CleanupDaysText.Text, out int days) || days is < 1 or > 180)
+            {
+                ShowInputError(StorageNav, CleanupDaysText, "Enter a cleanup interval from 1 to 180 days.");
+                return;
+            }
 
-            _settings.Theme = AppTheme.Dark;
-            _settings.UserAgent = UserAgentCombo.SelectedIndex == 1 ? UserAgentMode.Mobile : UserAgentMode.Desktop;
-            _settings.DefaultContextMenuEnabled = DefaultContextMenuCheck.IsChecked == true;
-            _settings.ResizableWindow = ResizableWindowCheck.IsChecked == true;
-            _settings.MinimizeToTray = MinimizeToTrayCheck.IsChecked == true;
-            _settings.RunAtStartup = RunAtStartupCheck.IsChecked == true;
+            // A failed write must not change the running app or a later automatic save.
+            var edited = _settings.Copy();
+            edited.EnablePasswordAutosave = PasswordAutosaveCheck.IsChecked == true;
+            edited.EnableGeneralAutofill = GeneralAutofillCheck.IsChecked == true;
+            edited.ClearBrowsingDataOnExit = ClearBrowsingDataOnExitCheck.IsChecked == true;
+            edited.DefaultDownloadFolder = folder;
+            edited.AskWhereToSaveDownloads = AskWhereToSaveCheck.IsChecked == true;
+            edited.OpenFolderWhenDone = OpenFolderWhenDoneCheck.IsChecked == true;
+            edited.Theme = AppTheme.Dark;
+            edited.UserAgent = UserAgentCombo.SelectedIndex == 1 ? UserAgentMode.Mobile : UserAgentMode.Desktop;
+            edited.DefaultContextMenuEnabled = DefaultContextMenuCheck.IsChecked == true;
+            edited.ResizableWindow = ResizableWindowCheck.IsChecked == true;
+            edited.MinimizeToTray = MinimizeToTrayCheck.IsChecked == true;
+            edited.RunAtStartup = RunAtStartupCheck.IsChecked == true;
+            edited.HardwareAccelerationEnabled = HardwareAccelerationCheck.IsChecked == true;
+            edited.ReduceActivityWhenMinimized = ReduceActivityWhenMinimizedCheck.IsChecked == true;
+            edited.CacheSizeCapMB = cap;
+            edited.PeriodicCleanupDays = days;
 
-            _settings.HardwareAccelerationEnabled = HardwareAccelerationCheck.IsChecked == true;
-            _settings.ReduceActivityWhenMinimized = ReduceActivityWhenMinimizedCheck.IsChecked == true;
-            if (int.TryParse(CacheCapText.Text, out var cap)) _settings.CacheSizeCapMB = Math.Max(64, Math.Min(4096, cap));
-            if (int.TryParse(CleanupDaysText.Text, out var days)) _settings.PeriodicCleanupDays = Math.Max(1, Math.Min(180, days));
-
-            if (!_settings.Save())
+            if (!edited.Save())
             {
                 SaveHint.Text = "Settings could not be saved. Check access to your Local AppData folder.";
                 return;
             }
 
             // Apply selected settings to main window immediately where possible
-            try { _main.ApplySettings(_settings); } catch { }
+            _main.ApplySettings(edited);
 
-            bool hardwareAccelerationChanged =
-                _settings.HardwareAccelerationEnabled != _hardwareAccelerationEnabledAtOpen;
-            if (hardwareAccelerationChanged)
+            if (edited.HardwareAccelerationEnabled != _settings.HardwareAccelerationEnabled)
             {
                 var restart = System.Windows.MessageBox.Show(
                     this,
@@ -130,9 +140,14 @@ namespace ChatGPTDesktop
             Close();
         }
 
-        // PIN features removed
-
-        // Removed: Clear cookies, Reset profile, Sign out — consolidated to Clear cache and Clear all data
+        private void ShowInputError(RadioButton page, System.Windows.Controls.TextBox field, string message)
+        {
+            page.IsChecked = true;
+            SaveHint.Text = message;
+            field.Focus();
+            field.SelectAll();
+            field.BringIntoView();
+        }
 
         private void BrowseDownloadFolder_Click(object sender, RoutedEventArgs e)
         {
