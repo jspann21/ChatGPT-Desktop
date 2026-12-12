@@ -8,77 +8,17 @@ using Microsoft.Web.WebView2.Core;
 
 namespace ChatGPTDesktop
 {
-    public class DownloadItem : System.ComponentModel.INotifyPropertyChanged
-    {
-        private CoreWebView2DownloadState? _state;
-        private CoreWebView2DownloadInterruptReason _reason;
-        private double _progress;
-
-        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
-
-        public required string FilePath { get; init; }
-        public string FileName => Path.GetFileName(FilePath);
-        public bool CanOpen => _state == CoreWebView2DownloadState.Completed;
-        public bool CanPause => _state == CoreWebView2DownloadState.InProgress;
-        public bool CanResume { get; private set; }
-        public bool CanCancel => CanPause || CanResume;
-        public string Status => _state switch
-        {
-            CoreWebView2DownloadState.InProgress => "Downloading",
-            CoreWebView2DownloadState.Completed => "Completed",
-            CoreWebView2DownloadState.Interrupted => _reason switch
-            {
-                CoreWebView2DownloadInterruptReason.UserPaused => "Paused",
-                CoreWebView2DownloadInterruptReason.UserCanceled => CanResume ? "Paused" : "Canceled",
-                _ => "Interrupted"
-            },
-            _ => "Pending"
-        };
-
-        public double Progress => _progress;
-        public string ProgressText => Progress <= 0 || Progress >= 1 ? "" : (int)(Progress * 100) + "%";
-        internal CoreWebView2DownloadOperation? Operation { get; set; }
-
-        internal void Update(CoreWebView2DownloadState state, CoreWebView2DownloadInterruptReason reason,
-            bool canResume, long received, ulong? total)
-        {
-            bool resumable = state == CoreWebView2DownloadState.Interrupted &&
-                (canResume || reason == CoreWebView2DownloadInterruptReason.UserPaused);
-            if (_state != state || _reason != reason || CanResume != resumable)
-            {
-                _state = state;
-                _reason = reason;
-                CanResume = resumable;
-                OnPropertyChanged(nameof(Status));
-                OnPropertyChanged(nameof(CanOpen));
-                OnPropertyChanged(nameof(CanPause));
-                OnPropertyChanged(nameof(CanResume));
-                OnPropertyChanged(nameof(CanCancel));
-            }
-
-            double progress = CanOpen ? 1 : total > 0 ? Math.Clamp((double)received / total.Value, 0, 1) : 0;
-            if (_progress == progress) return;
-            _progress = progress;
-            OnPropertyChanged(nameof(Progress));
-            OnPropertyChanged(nameof(ProgressText));
-        }
-
-        private void OnPropertyChanged(string? propertyName)
-        {
-            PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(propertyName));
-        }
-    }
-
     public partial class DownloadManager : Window
     {
-        public ObservableCollection<DownloadItem> Items { get; } = new();
-        internal bool HasActiveDownloads => Items.Any(item => item.CanCancel);
+        private readonly ObservableCollection<DownloadItem> _items = [];
+        internal bool HasActiveDownloads => _items.Any(item => item.CanCancel);
 
         public DownloadManager()
         {
             InitializeComponent();
             SourceInitialized += (_, _) => NativeWindowStyle.Apply(this);
-            DownloadList.ItemsSource = Items;
+            DownloadList.ItemsSource = _items;
+            UpdateSummary();
         }
 
         protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
@@ -105,10 +45,24 @@ namespace ChatGPTDesktop
 
         internal void ClearFinishedDownloads()
         {
-            for (int i = Items.Count - 1; i >= 0; i--)
+            for (int i = _items.Count - 1; i >= 0; i--)
             {
-                if (!Items[i].CanCancel) Items.RemoveAt(i);
+                if (!_items[i].CanCancel) _items.RemoveAt(i);
             }
+            UpdateSummary();
+        }
+
+        private void UpdateSummary()
+        {
+            Summary.Text = _items.Count == 1 ? "1 download in this window" : $"{_items.Count} downloads in this window";
+            ClearFinishedButton.Visibility = _items.Any(item => !item.CanCancel) ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void ClearFinished_Click(object sender, RoutedEventArgs e) => ClearFinishedDownloads();
+
+        private void DownloadSettings_Click(object sender, RoutedEventArgs e)
+        {
+            if (Owner is MainWindow main) main.ShowSettingsWindow(openDownloads: true);
         }
 
         internal void TrackDownload(CoreWebView2DownloadOperation op, DownloadDestination destination, bool revealOnCompletion)
@@ -127,12 +81,13 @@ namespace ChatGPTDesktop
             // without enqueueing a dispatcher callback for every chunk of data.
             void OnBytesReceived(object? sender, object args)
             {
-                if (!progressTimer.IsEnabled) progressTimer.Start();
+                if (item.Operation != null && !progressTimer.IsEnabled) progressTimer.Start();
             }
 
             void StopTracking(object? sender, EventArgs args)
             {
                 progressTimer.Stop();
+                progressTimer.Tick -= OnStateChanged;
                 destination.Dispose();
                 Closed -= StopTracking;
                 item.Operation = null;
@@ -166,49 +121,73 @@ namespace ChatGPTDesktop
                 if (item.CanCancel) return;
 
                 StopTracking(null, EventArgs.Empty);
-                if (revealOnCompletion && item.CanOpen) RevealFile(item.FilePath);
+                UpdateSummary();
+                if (revealOnCompletion && item.CanOpen)
+                {
+                    // A shell failure must never open a modal dialog inside a browser callback.
+                    _ = Dispatcher.InvokeAsync(() =>
+                    {
+                        if (IsLoaded && _items.Contains(item)) RevealFile(item.FilePath);
+                    });
+                }
             }
 
-            Closed += StopTracking;
-            progressTimer.Tick += OnStateChanged;
-            op.BytesReceivedChanged += OnBytesReceived;
-            op.StateChanged += OnStateChanged;
-            OnStateChanged(null, EventArgs.Empty);
-            Items.Add(item);
-            DownloadList.SelectedItem ??= item;
+            try
+            {
+                Closed += StopTracking;
+                progressTimer.Tick += OnStateChanged;
+                op.BytesReceivedChanged += OnBytesReceived;
+                op.StateChanged += OnStateChanged;
+                _items.Insert(0, item);
+                OnStateChanged(null, EventArgs.Empty);
+                UpdateSummary();
+                DownloadList.ScrollIntoView(item);
+            }
+            catch
+            {
+                if (item.Operation != null) StopTracking(null, EventArgs.Empty);
+                _items.Remove(item);
+                UpdateSummary();
+                throw;
+            }
         }
 
-        private DownloadItem? Selected => DownloadList.SelectedItem as DownloadItem;
+        // Resolve actions against the clicked row, even when a different file has focus.
+        private static DownloadItem? Row(object sender) => (sender as FrameworkElement)?.DataContext as DownloadItem;
 
         private void Open_Click(object sender, RoutedEventArgs e)
         {
-            if (Selected is not { CanOpen: true } s) return;
-            if (!File.Exists(s.FilePath))
-            {
-                System.Windows.MessageBox.Show(this, "The downloaded file has been moved or deleted.", "File unavailable");
-                return;
-            }
-            if (WebSecurityPolicy.IsPotentiallyExecutableDownload(s.FilePath) &&
+            if (Row(sender) is not { CanOpen: true } item || !CheckFile(item.FilePath)) return;
+            if (WebSecurityPolicy.IsPotentiallyExecutableDownload(item.FilePath) &&
                 System.Windows.MessageBox.Show(
                     this,
-                    "This file type can run code or change your computer. Open it only if you trust its source. Continue?",
+                    $"“{item.FileName}” can run code or change your computer. Open it only if you trust its source. Continue?",
                     "Potentially unsafe download",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                    MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
             {
                 return;
             }
-            try { using var process = Process.Start(new ProcessStartInfo(s.FilePath) { UseShellExecute = true }); }
+            try { using var process = Process.Start(new ProcessStartInfo(item.FilePath) { UseShellExecute = true }); }
             catch { System.Windows.MessageBox.Show(this, "Windows could not open this file.", "Open download"); }
         }
 
         private void OpenFolder_Click(object sender, RoutedEventArgs e)
         {
-            if (Selected is { CanOpen: true } item) RevealFile(item.FilePath);
+            if (Row(sender) is { CanOpen: true } item) RevealFile(item.FilePath);
         }
 
-        private static void RevealFile(string path)
+        private bool CheckFile(string path)
         {
+            if (File.Exists(path)) return true;
+            System.Windows.MessageBox.Show(IsVisible ? this : Owner,
+                $"Windows could not find “{Path.GetFileName(path)}”. It may have been moved or deleted.",
+                "File unavailable", MessageBoxButton.OK, MessageBoxImage.Information);
+            return false;
+        }
+
+        private void RevealFile(string path)
+        {
+            if (!CheckFile(path)) return;
             try
             {
                 var startInfo = new ProcessStartInfo("explorer.exe") { UseShellExecute = false };
@@ -216,34 +195,36 @@ namespace ChatGPTDesktop
                 startInfo.ArgumentList.Add(path);
                 using var process = Process.Start(startInfo);
             }
-            catch { }
+            catch
+            {
+                System.Windows.MessageBox.Show(IsVisible ? this : Owner,
+                    "Windows could not show the downloaded file in File Explorer.", "Show in folder");
+            }
         }
 
         private void Pause_Click(object sender, RoutedEventArgs e)
         {
-            if (Selected is { CanPause: true, Operation: { } op }) RunDownloadAction(op.Pause);
+            if (Row(sender) is { CanPause: true, Operation: { } op }) RunDownloadAction(op.Pause);
         }
 
         private void Resume_Click(object sender, RoutedEventArgs e)
         {
-            if (Selected is { CanResume: true, Operation: { } op }) RunDownloadAction(op.Resume);
+            if (Row(sender) is { CanResume: true, Operation: { } op }) RunDownloadAction(op.Resume);
         }
 
         private void Cancel_Click(object sender, RoutedEventArgs e)
         {
-            if (Selected is { CanCancel: true, Operation: { } op }) RunDownloadAction(op.Cancel);
+            if (Row(sender) is { CanCancel: true, Operation: { } op }) RunDownloadAction(op.Cancel);
         }
 
         private void RunDownloadAction(Action action)
         {
             try { action(); }
-            catch
+            catch (Exception ex) when (ex is InvalidOperationException or COMException or NotImplementedException)
             {
-                System.Windows.MessageBox.Show(this, "This download could not be updated.", "Downloads",
+                System.Windows.MessageBox.Show(this, "This download could not be updated. Try again.", "Downloads",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
     }
 }
-
-

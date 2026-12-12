@@ -1019,10 +1019,14 @@ public partial class MainWindow : Window
 		ShowSettingsWindow();
 	}
 
-	private void ShowSettingsWindow()
+	internal void ShowSettingsWindow(bool openDownloads = false)
 	{
-		if (_closing) return;
-		var win = new SettingsWindow(this, AppSettings.LoadOrDefault(_appSettings)) { Owner = this };
+		if (_closing || !IsEnabled) return;
+		var win = new SettingsWindow(this, AppSettings.LoadOrDefault(_appSettings))
+		{
+			Owner = openDownloads && _downloadManager is { IsVisible: true } ? _downloadManager : this
+		};
+		if (openDownloads) win.DownloadsTab.IsSelected = true;
 		WindowSettings.FitToWorkArea(win);
 		win.ShowDialog();
 	}

@@ -14,6 +14,101 @@
         <SolidColorBrush x:Key="ColorBorderBrush" Color="#2A2E30"/>
         <SolidColorBrush x:Key="ColorAccentBrush" Color="#10A37F"/>
 
+        <!-- Shared native dialog controls. Only show the focus outline for keyboard input. -->
+        <SolidColorBrush x:Key="DialogSurface" Color="#16191A"/>
+        <SolidColorBrush x:Key="DialogLine" Color="#2A2F31"/>
+        <SolidColorBrush x:Key="DialogMuted" Color="#A5ADAF"/>
+        <SolidColorBrush x:Key="DialogAccent" Color="#68DBBD"/>
+        <SolidColorBrush x:Key="DialogWarning" Color="#FFABA6"/>
+
+        <Style x:Key="DialogFocus">
+            <Setter Property="Control.Template">
+                <Setter.Value>
+                    <ControlTemplate>
+                        <Border Margin="-2" CornerRadius="9" BorderBrush="#83E8D0" BorderThickness="2"
+                                SnapsToDevicePixels="True" IsHitTestVisible="False"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DialogAction" TargetType="Button">
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="Background" Value="#222729"/>
+            <Setter Property="Foreground" Value="#F0F3F3"/>
+            <Setter Property="BorderBrush" Value="#373E40"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource DialogFocus}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Root" CornerRadius="8" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+                            <Grid>
+                                <Border x:Name="Hover" CornerRadius="7"/>
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Margin="{TemplateBinding Padding}" RecognizesAccessKey="True"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Hover" Property="Background" Value="#16FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Hover" Property="Background" Value="#25000000"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Root" Property="Opacity" Value="0.48"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DialogPrimary" TargetType="Button" BasedOn="{StaticResource DialogAction}">
+            <Setter Property="Background" Value="#53D4B0"/>
+            <Setter Property="Foreground" Value="#05251D"/>
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+        <Style x:Key="DialogDanger" TargetType="Button" BasedOn="{StaticResource DialogAction}">
+            <Setter Property="Foreground" Value="{StaticResource DialogWarning}"/>
+            <Setter Property="Background" Value="#291C1D"/>
+            <Setter Property="BorderBrush" Value="#503032"/>
+        </Style>
+        <Style x:Key="DialogQuiet" TargetType="Button" BasedOn="{StaticResource DialogAction}">
+            <Setter Property="Foreground" Value="#CAD1D2"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Padding" Value="10,0"/>
+        </Style>
+        <Style x:Key="DialogIconButton" TargetType="Button" BasedOn="{StaticResource DialogQuiet}">
+            <Setter Property="Width" Value="36"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="FontFamily" Value="{StaticResource IconFont}"/>
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontWeight" Value="Normal"/>
+            <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
+        </Style>
+        <Style x:Key="DialogClose" TargetType="Button" BasedOn="{StaticResource DialogIconButton}">
+            <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+            <Setter Property="Cursor" Value="Arrow"/>
+            <Setter Property="Content" Value="&#xE8BB;"/>
+            <Setter Property="ToolTip" Value="Close"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#B3201C"/>
+                    <Setter Property="Foreground" Value="White"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
         <!-- Transparent grips leave the content full size. Corners take priority over edges. -->
         <Style x:Key="WindowResizeFrame" TargetType="Control">
             <Setter Property="Focusable" Value="False"/>
