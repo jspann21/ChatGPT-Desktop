@@ -172,13 +172,19 @@ public partial class MainWindow : Window
 			{
 				EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
 			};
-			animation.Completed += (_, __) => StartupOverlay.Visibility = Visibility.Collapsed;
+			animation.Completed += (_, __) => HideStartupOverlay();
 			StartupOverlay.BeginAnimation(UIElement.OpacityProperty, animation);
 		}
 		catch
 		{
-			StartupOverlay.Visibility = Visibility.Collapsed;
+			HideStartupOverlay();
 		}
+	}
+
+	private void HideStartupOverlay()
+	{
+		StartupOverlay.Visibility = Visibility.Collapsed;
+		LoadingDotsAnimation.Storyboard.Remove(StartupOverlay);
 	}
 
 	private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -336,7 +342,7 @@ public partial class MainWindow : Window
 			e.Handled = true;
 			if (e.IsUserInitiated && WebSecurityPolicy.TryGetSafeExternalHttpsUri(e.Uri, out Uri? safeUri))
 			{
-				try { Process.Start(new ProcessStartInfo(safeUri!.AbsoluteUri) { UseShellExecute = true }); } catch { }
+				try { using var process = Process.Start(new ProcessStartInfo(safeUri!.AbsoluteUri) { UseShellExecute = true }); } catch { }
 			}
 		};
 

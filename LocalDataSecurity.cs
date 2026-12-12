@@ -16,7 +16,8 @@ internal static class LocalDataSecurity
             throw new IOException("Private application data cannot be stored through a symbolic link or junction.");
         }
 
-        SecurityIdentifier? currentUser = WindowsIdentity.GetCurrent().User;
+        using var identity = WindowsIdentity.GetCurrent();
+        SecurityIdentifier? currentUser = identity.User;
         if (currentUser == null)
         {
             throw new UnauthorizedAccessException("The current Windows user could not be identified.");

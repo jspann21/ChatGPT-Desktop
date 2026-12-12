@@ -210,7 +210,7 @@
                 Background="#0F1011">
             <Border.Triggers>
                 <EventTrigger RoutedEvent="Loaded">
-                    <BeginStoryboard>
+                    <BeginStoryboard x:Name="LoadingDotsAnimation">
                         <Storyboard RepeatBehavior="Forever">
                             <DoubleAnimation Storyboard.TargetName="LoadingDotOne"
                                              Storyboard.TargetProperty="Opacity"

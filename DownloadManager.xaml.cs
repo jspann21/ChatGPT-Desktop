@@ -189,7 +189,7 @@ namespace ChatGPTDesktop
             {
                 return;
             }
-            try { Process.Start(new ProcessStartInfo(s.FilePath) { UseShellExecute = true }); }
+            try { using var process = Process.Start(new ProcessStartInfo(s.FilePath) { UseShellExecute = true }); }
             catch { System.Windows.MessageBox.Show(this, "Windows could not open this file.", "Open download"); }
         }
 
@@ -205,7 +205,7 @@ namespace ChatGPTDesktop
                 var startInfo = new ProcessStartInfo("explorer.exe") { UseShellExecute = false };
                 startInfo.ArgumentList.Add("/select,");
                 startInfo.ArgumentList.Add(path);
-                Process.Start(startInfo);
+                using var process = Process.Start(startInfo);
             }
             catch { }
         }
