@@ -17,6 +17,7 @@ namespace ChatGPTDesktop
         private readonly MainWindow _main;
         private double _zoom;
         private bool _clearingData;
+        private CancellationTokenSource? _cacheScan;
         private TextBox? _invalidField;
         private const string StartupKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string StartupValue = "ChatGPTDesktop";
@@ -71,9 +72,51 @@ namespace ChatGPTDesktop
             CleanupDaysText.Text = _settings.PeriodicCleanupDays.ToString(CultureInfo.CurrentCulture);
             CapHint.Text = $"Clear the disk cache if it exceeds this size ({AppSettings.MinCacheSizeMB}–{AppSettings.MaxCacheSizeMB} MB).";
             DaysHint.Text = $"Choose {AppSettings.MinCheckDays}–{AppSettings.MaxCheckDays} days. Overdue checks run at launch.";
-            LastCheck.Text = _settings.LastCleanupUtc is DateTime last && last <= DateTime.UtcNow
-                ? $"Last checked {last.ToLocalTime():g}"
-                : "The first cache check is pending.";
+        }
+
+        private async void CacheUsage_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            if (CacheUsage.IsVisible) await RefreshCacheUsageAsync();
+            else _cacheScan?.Cancel();
+        }
+
+        private async Task RefreshCacheUsageAsync()
+        {
+            _cacheScan?.Cancel();
+            if (_clearingData || !CacheUsage.IsVisible) return;
+            using var scan = new CancellationTokenSource();
+            _cacheScan = scan;
+            CacheUsage.Text = "Measuring…";
+            try
+            {
+                long bytes = await _main.MeasureDiskCacheAsync(long.MaxValue, scan.Token);
+                if (scan.IsCancellationRequested) return;
+                CacheUsage.Text = bytes switch
+                {
+                    0 => "0 MB",
+                    < 1024 * 1024 => "< 1 MB",
+                    _ => $"{bytes / (1024d * 1024d):N1} MB"
+                };
+            }
+            catch (OperationCanceledException) when (scan.IsCancellationRequested) { }
+            catch
+            {
+                if (!scan.IsCancellationRequested) CacheUsage.Text = "Unavailable";
+            }
+            finally
+            {
+                if (_cacheScan == scan)
+                {
+                    _cacheScan = null;
+                    if (!scan.IsCancellationRequested)
+                    {
+                        var last = AppSettings.LoadOrDefault(_settings).LastCleanupUtc;
+                        LastCheck.Text = last is DateTime time && time <= DateTime.UtcNow
+                            ? $"Last automatic check {time.ToLocalTime():g}"
+                            : "An automatic check is pending.";
+                    }
+                }
+            }
         }
 
         private AppSettings ReadEdits()
@@ -328,6 +371,8 @@ namespace ChatGPTDesktop
         {
             if (_clearingData) return;
             _clearingData = true;
+            _cacheScan?.Cancel();
+            CacheUsage.Text = "Clearing…";
             SaveButton.IsEnabled = ClearCacheButton.IsEnabled = ClearAllDataButton.IsEnabled = false;
             try
             {
@@ -346,6 +391,7 @@ namespace ChatGPTDesktop
                 _clearingData = false;
                 ClearCacheButton.IsEnabled = ClearAllDataButton.IsEnabled = true;
                 SaveButton.IsEnabled = ReadEdits() != _settings;
+                await RefreshCacheUsageAsync();
             }
         }
     }

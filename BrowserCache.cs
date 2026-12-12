@@ -8,8 +8,11 @@ internal static class BrowserCache
         settings.LastCleanupUtc is not DateTime last || last > nowUtc ||
         nowUtc - last >= TimeSpan.FromDays(settings.PeriodicCleanupDays);
 
-    public static bool ExceedsLimit(string cacheDirectory, long limitBytes)
+    // The automatic check can stop as soon as it exceeds its threshold.
+    // Storage asks for the full size and cancels the scan when the page is hidden.
+    public static long MeasureBytes(string cacheDirectory, long stopAbove, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if ((File.GetAttributes(cacheDirectory) & FileAttributes.ReparsePoint) != 0)
             throw new IOException("Cannot measure a redirected cache directory.");
 
@@ -22,10 +25,11 @@ internal static class BrowserCache
         long size = 0;
         foreach (var file in new DirectoryInfo(cacheDirectory).EnumerateFiles("*", options))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             size += file.Length;
-            if (size > limitBytes) return true;
+            if (size > stopAbove) break;
         }
 
-        return false;
+        return size;
     }
 }

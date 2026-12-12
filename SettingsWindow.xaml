@@ -415,6 +415,16 @@
                             <Border Style="{StaticResource Group}">
                                 <StackPanel>
                                     <DockPanel Style="{StaticResource ValueRow}">
+                                        <TextBlock DockPanel.Dock="Right" x:Name="CacheUsage" Style="{StaticResource Label}"
+                                                   VerticalAlignment="Center" IsVisibleChanged="CacheUsage_IsVisibleChanged"
+                                                   AutomationProperties.LiveSetting="Polite"/>
+                                        <StackPanel Style="{StaticResource ValueLabel}">
+                                            <TextBlock Style="{StaticResource Label}" Text="Disk cache"/>
+                                            <TextBlock Style="{StaticResource Detail}" x:Name="LastCheck"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <Border Style="{StaticResource Rule}"/>
+                                    <DockPanel Style="{StaticResource ValueRow}">
                                         <TextBlock DockPanel.Dock="Right" Style="{StaticResource Units}" Text="MB"/>
                                         <TextBox DockPanel.Dock="Right" x:Name="CacheCapText" Style="{StaticResource NumberField}"
                                                  AutomationProperties.Name="Cache threshold in megabytes"/>
@@ -435,8 +445,6 @@
                                             <TextBlock x:Name="DaysProblem" Style="{StaticResource Problem}"/>
                                         </StackPanel>
                                     </DockPanel>
-                                    <Border Style="{StaticResource Rule}"/>
-                                    <TextBlock Style="{StaticResource Detail}" x:Name="LastCheck" Margin="16,12"/>
                                 </StackPanel>
                             </Border>
                             <TextBlock Style="{StaticResource GroupHeading}" Text="Manual cleanup"/>

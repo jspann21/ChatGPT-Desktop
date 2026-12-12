@@ -570,6 +570,16 @@ public partial class MainWindow : Window
 		}
 	}
 
+	internal async Task<long> MeasureDiskCacheAsync(long stopAbove, CancellationToken cancellationToken = default)
+	{
+		if (WebView.CoreWebView2 == null)
+			await (_webViewInitialization ??= InitializeWebViewAsync()).WaitAsync(cancellationToken);
+		if (_closing || WebView.CoreWebView2 == null) throw new InvalidOperationException("Browser unavailable.");
+		// Read the WebView2 profile on the UI thread, then measure only its HTTP cache off-thread.
+		string directory = Path.Combine(WebView.CoreWebView2.Profile.ProfilePath, "Cache");
+		return await Task.Run(() => BrowserCache.MeasureBytes(directory, stopAbove, cancellationToken), cancellationToken);
+	}
+
 	private async Task MaybeRunPeriodicCleanupAsync()
 	{
 		if (_closing || _checkingCache) return;
@@ -579,11 +589,8 @@ public partial class MainWindow : Window
 			var settings = AppSettings.LoadOrDefault(_appSettings);
 			if (!BrowserCache.IsCheckDue(settings, DateTime.UtcNow)) return;
 
-			var profile = WebView.CoreWebView2.Profile;
-			// Exclude history, cookies and site storage from the HTTP disk cache limit.
-			string cacheDirectory = Path.Combine(profile.ProfilePath, "Cache");
 			long limitBytes = settings.CacheSizeCapMB * 1024L * 1024L;
-			bool overLimit = await Task.Run(() => BrowserCache.ExceedsLimit(cacheDirectory, limitBytes));
+			bool overLimit = await MeasureDiskCacheAsync(limitBytes) > limitBytes;
 			if (_closing) return;
 
 			// The scan can outlive a settings change or a successful check in another window.
