@@ -56,7 +56,7 @@ public partial class MainWindow : Window
 	private bool _checkingCache;
 	private bool _didShowAfterInit = false;
 	private int _startupNavigationRetryCount;
-	private CancellationTokenSource? _startupNavigationRetryCancellation;
+	private ulong? _currentNavigationId;
 	private readonly Stopwatch _startupStopwatch = new();
 	private readonly System.Windows.Threading.DispatcherTimer _zoomSaveTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
 	private readonly System.Windows.Threading.DispatcherTimer _windowSettingsSaveTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
@@ -310,7 +310,7 @@ public partial class MainWindow : Window
 		// real subdomains are allowed in-app; same-window external redirects are blocked.
 		WebView.CoreWebView2.NavigationStarting += (s, e) =>
 		{
-			if (_closing)
+			if (_closing || !WebSecurityPolicy.IsTrustedHttpsUri(e.Uri))
 			{
 				e.Cancel = true;
 				return;
@@ -322,12 +322,19 @@ public partial class MainWindow : Window
 				StartupNavigationRecoveryPolicy.IsTransientGatewayRoot(e.Uri))
 			{
 				e.Cancel = true;
-				ResetStartupNavigationRecovery();
-				_ = Dispatcher.BeginInvoke(new Action(() => NavigateToChatGpt(bypassCache: true)));
+				_startupNavigationRetryCount = 0;
+				_currentNavigationId = null;
+				_ = Dispatcher.InvokeAsync(() =>
+				{
+					if (_currentNavigationId == null) NavigateToChatGpt(bypassCache: true);
+				});
 				return;
 			}
 
-			e.Cancel = !WebSecurityPolicy.IsTrustedHttpsUri(e.Uri);
+			// A redirect keeps its navigation ID. A different ID supersedes any
+			// scheduled retry immediately, even if the new page takes a while to load.
+			_currentNavigationId = e.NavigationId;
+			if (e.IsUserInitiated && !e.IsRedirected) _startupNavigationRetryCount = 0;
 		};
 
 		// Block sites with TLS errors
@@ -463,34 +470,21 @@ public partial class MainWindow : Window
 
 	private async void CoreWebView2_NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
 	{
-		if (_closing) return;
+		ulong navigationId = e.NavigationId;
+		if (_closing || _currentNavigationId != navigationId) return;
 		string? source = WebView.CoreWebView2?.Source;
 		if (StartupNavigationRecoveryPolicy.ShouldAutomaticallyRetry(source, e.HttpStatusCode) &&
 			_startupNavigationRetryCount < StartupNavigationRecoveryPolicy.MaximumAutomaticRetries)
 		{
 			int retryNumber = ++_startupNavigationRetryCount;
-			_startupNavigationRetryCancellation?.Cancel();
-			_startupNavigationRetryCancellation?.Dispose();
-			var cancellation = new CancellationTokenSource();
-			_startupNavigationRetryCancellation = cancellation;
-
-			try
-			{
-				await Task.Delay(StartupNavigationRecoveryPolicy.GetRetryDelay(retryNumber), cancellation.Token);
-				if (!cancellation.IsCancellationRequested && IsLoaded)
-				{
-					NavigateToChatGpt(bypassCache: true);
-				}
-			}
-			catch (OperationCanceledException)
-			{
-				// Superseded by another navigation or window shutdown.
-			}
+			await Task.Delay(StartupNavigationRecoveryPolicy.GetRetryDelay(retryNumber));
+			if (!_closing && IsLoaded && _currentNavigationId == navigationId)
+				NavigateToChatGpt(bypassCache: true);
 			return;
 		}
 
-		ResetStartupNavigationRecovery();
-		try { ShowAppAfterInitSafely(); } catch { }
+		_startupNavigationRetryCount = 0;
+		ShowAppAfterInitSafely();
 	}
 
 	private void NavigateToChatGpt(bool bypassCache)
@@ -509,14 +503,6 @@ public partial class MainWindow : Window
 			Stream.Null,
 			"Cache-Control: no-cache\r\nPragma: no-cache");
 		WebView.CoreWebView2.NavigateWithWebResourceRequest(request);
-	}
-
-	private void ResetStartupNavigationRecovery()
-	{
-		_startupNavigationRetryCount = 0;
-		_startupNavigationRetryCancellation?.Cancel();
-		_startupNavigationRetryCancellation?.Dispose();
-		_startupNavigationRetryCancellation = null;
 	}
 
 	private void ApplyTheme(AppTheme theme)
@@ -884,7 +870,7 @@ public partial class MainWindow : Window
 		}
 
 		_closing = true;
-		ResetStartupNavigationRecovery();
+		_currentNavigationId = null;
 		_cacheTimer.Stop();
 		_zoomSaveTimer.Stop();
 		_windowSettingsSaveTimer.Stop();
