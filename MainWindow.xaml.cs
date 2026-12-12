@@ -66,6 +66,7 @@ public partial class MainWindow : Window
 		Loaded += MainWindow_Loaded;
 		Closing += MainWindow_Closing;
 		SourceInitialized += MainWindow_SourceInitialized;
+		StateChanged += MainWindow_StateChanged;
 		LocationChanged += MainWindow_BoundsChanged;
 		SizeChanged += MainWindow_BoundsChanged;
 		_cacheTimer.Tick += (_, _) => _ = MaybeRunPeriodicCleanupAsync();
@@ -204,7 +205,7 @@ public partial class MainWindow : Window
 			return;
 		}
 		if (_closing) return;
-		SetupMinimizeThrottle();
+		_ = UpdateBrowserActivityAsync();
 		_cacheTimer.Start();
 		_ = MaybeRunPeriodicCleanupAsync();
 	}
@@ -522,24 +523,6 @@ public partial class MainWindow : Window
 		catch { }
 	}
 
-	private void SetupMinimizeThrottle()
-	{
-		try
-		{
-			StateChanged -= MainWindow_StateChanged;
-			StateChanged += MainWindow_StateChanged;
-			if (WindowState == WindowState.Minimized && _appSettings.MinimizeToTray)
-			{
-				HideToTray();
-			}
-			else if (WindowState != WindowState.Minimized)
-			{
-				_lastVisibleWindowState = WindowState;
-			}
-		}
-		catch { }
-	}
-
 	private void MainWindow_BoundsChanged(object? sender, EventArgs e)
 	{
 		if (_closing || _isApplyingWindowSettings || WindowState != WindowState.Normal || _isHiddenToTray) return;
@@ -588,23 +571,12 @@ public partial class MainWindow : Window
 		});
 	}
 
-	private async void MainWindow_StateChanged(object? sender, EventArgs e)
+	private void MainWindow_StateChanged(object? sender, EventArgs e)
 	{
 		if (_closing) return;
 		if (WindowState == WindowState.Minimized)
 		{
-			if (_appSettings.MinimizeToTray)
-			{
-				HideToTray();
-			}
-
-			if (!_appSettings.ReduceActivityWhenMinimized) return;
-
-			try
-			{
-				await WebView.CoreWebView2.TrySuspendAsync();
-			}
-			catch { }
+			if (_appSettings.MinimizeToTray) HideToTray();
 		}
 		else
 		{
@@ -612,11 +584,35 @@ public partial class MainWindow : Window
 			if (WindowState == WindowState.Normal) CaptureNormalBounds();
 			_windowSettingsSaveTimer.Stop();
 			_windowSettingsSaveTimer.Start();
-			try
+		}
+		_ = UpdateBrowserActivityAsync();
+	}
+
+	private bool ShouldSuspendBrowser =>
+		WindowState == WindowState.Minimized && _appSettings.ReduceActivityWhenMinimized;
+
+	private async Task UpdateBrowserActivityAsync()
+	{
+		if (_closing || WebView.CoreWebView2 is not { } browser) return;
+		try
+		{
+			// Minimizing the native window alone does not hide a WPF control.
+			// WebView2 requires an invisible controller before accepting TrySuspendAsync.
+			WebView.Visibility = ShouldSuspendBrowser ? Visibility.Hidden : Visibility.Visible;
+			if (!ShouldSuspendBrowser)
 			{
-				try { WebView.CoreWebView2.Resume(); } catch { }
+				if (browser.IsSuspended) browser.Resume();
+				return;
 			}
-			catch { }
+
+			await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+			if (_closing || !ShouldSuspendBrowser) return;
+			if (await browser.TrySuspendAsync() && !_closing && !ShouldSuspendBrowser)
+				browser.Resume(); // Restored while the suspension was in flight.
+		}
+		catch (Exception ex) when (ex is InvalidOperationException or COMException or NotImplementedException)
+		{
+			// Suspension is best effort, including during browser shutdown.
 		}
 	}
 
@@ -774,13 +770,21 @@ public partial class MainWindow : Window
 
 		_windowSettingsSaveTimer.Stop();
 		SaveWindowSettings();
-		EnsureTrayIcon();
+		try
+		{
+			EnsureTrayIcon();
+			if (_trayIcon == null) return;
+			_trayIcon.Visible = true;
+		}
+		catch
+		{
+			// Keep the minimized taskbar button if the notification area is unavailable.
+			return;
+		}
 		_isHiddenToTray = true;
 		ShowInTaskbar = false;
 		Hide();
 
-		if (_trayIcon == null) return;
-		_trayIcon.Visible = true;
 		if (!_hasShownTrayTip)
 		{
 			_hasShownTrayTip = true;
@@ -799,13 +803,12 @@ public partial class MainWindow : Window
 			return;
 		}
 
+		WindowState restoreState = _lastVisibleWindowState;
 		_isHiddenToTray = false;
 		if (_trayIcon != null) _trayIcon.Visible = false;
 		ShowInTaskbar = true;
 		Show();
-		WindowState = _lastVisibleWindowState == WindowState.Minimized
-			? WindowState.Normal
-			: _lastVisibleWindowState;
+		WindowState = restoreState == WindowState.Maximized ? WindowState.Maximized : WindowState.Normal;
 		Activate();
 	}
 
@@ -970,7 +973,7 @@ public partial class MainWindow : Window
 			if (!settings.MinimizeToTray && _isHiddenToTray) RestoreFromTray();
 
 			ApplyTheme(settings.Theme);
-			SetupMinimizeThrottle();
+			_ = UpdateBrowserActivityAsync();
 			_ = MaybeRunPeriodicCleanupAsync();
 
 			// Run at startup: register/unregister in HKCU\Software\Microsoft\Windows\CurrentVersion\Run
