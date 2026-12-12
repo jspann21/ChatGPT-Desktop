@@ -2,7 +2,6 @@ using System;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Windows;
 using Microsoft.Web.WebView2.Core;
 
@@ -77,56 +76,47 @@ namespace ChatGPTDesktop
 
         private void CloseWindow_Click(object sender, RoutedEventArgs e) => Close();
 
-        public void TrackDownload(CoreWebView2DownloadOperation op)
+        internal void TrackDownload(CoreWebView2DownloadOperation op, DownloadDestination destination, bool revealOnCompletion)
         {
             var item = new DownloadItem
             {
-                FileName = Path.GetFileName(op.ResultFilePath),
-                FilePath = op.ResultFilePath,
-                Status = op.State.ToString(),
-                Progress = op.TotalBytesToReceive.HasValue && op.TotalBytesToReceive.Value > 0 ?
-                           (double)op.BytesReceived / op.TotalBytesToReceive.Value : 0,
+                FileName = Path.GetFileName(destination.FilePath),
+                FilePath = destination.FilePath,
                 Operation = op
             };
-            Items.Add(item);
-
             var progressTimer = new System.Windows.Threading.DispatcherTimer
             {
                 Interval = TimeSpan.FromMilliseconds(250)
             };
-            progressTimer.Tick += (_, __) =>
+
+            // WebView2 raises these events on the UI thread. Coalesce progress updates
+            // without enqueueing a dispatcher callback for every chunk of data.
+            void OnBytesReceived(object? sender, object args)
+            {
+                if (!progressTimer.IsEnabled) progressTimer.Start();
+            }
+
+            void OnStateChanged(object? sender, object args)
             {
                 progressTimer.Stop();
                 ApplyDownloadUpdate(item, op);
-                if (op.State != CoreWebView2DownloadState.InProgress)
-                {
-                    progressTimer.IsEnabled = false;
-                }
-            };
+                if (op.State == CoreWebView2DownloadState.InProgress ||
+                    (op.State == CoreWebView2DownloadState.Interrupted &&
+                     (op.CanResume || op.InterruptReason == CoreWebView2DownloadInterruptReason.UserPaused))) return;
 
-            op.BytesReceivedChanged += (_, __) =>
-            {
-                Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    if (!progressTimer.IsEnabled)
-                    {
-                        progressTimer.Start();
-                    }
-                }));
-            };
+                destination.Dispose();
+                op.BytesReceivedChanged -= OnBytesReceived;
+                op.StateChanged -= OnStateChanged;
+                item.Operation = null;
+                if (revealOnCompletion && op.State == CoreWebView2DownloadState.Completed)
+                    RevealFile(item.FilePath);
+            }
 
-            op.StateChanged += (_, __) =>
-            {
-                Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    progressTimer.Stop();
-                    ApplyDownloadUpdate(item, op);
-                    if (op.State != CoreWebView2DownloadState.InProgress)
-                    {
-                        progressTimer.IsEnabled = false;
-                    }
-                }));
-            };
+            progressTimer.Tick += OnStateChanged;
+            op.BytesReceivedChanged += OnBytesReceived;
+            op.StateChanged += OnStateChanged;
+            OnStateChanged(null, EventArgs.Empty);
+            Items.Add(item);
         }
 
         private static void ApplyDownloadUpdate(DownloadItem item, CoreWebView2DownloadOperation op)
@@ -157,11 +147,16 @@ namespace ChatGPTDesktop
         private void OpenFolder_Click(object sender, RoutedEventArgs e)
         {
             var s = Selected; if (s == null) return;
+            RevealFile(s.FilePath);
+        }
+
+        private static void RevealFile(string path)
+        {
             try
             {
                 var startInfo = new ProcessStartInfo("explorer.exe") { UseShellExecute = false };
                 startInfo.ArgumentList.Add("/select,");
-                startInfo.ArgumentList.Add(s.FilePath);
+                startInfo.ArgumentList.Add(path);
                 Process.Start(startInfo);
             }
             catch { }

@@ -681,101 +681,71 @@ public partial class MainWindow : Window
 		}
 	}
 
-	private void CoreWebView2_DownloadStarting(object? sender, CoreWebView2DownloadStartingEventArgs e)
+	private async void CoreWebView2_DownloadStarting(object? sender, CoreWebView2DownloadStartingEventArgs e)
 	{
+		e.Handled = true;
+		if (_closing)
+		{
+			e.Cancel = true;
+			return;
+		}
+		using var deferral = e.GetDeferral();
+		// Opening a modal file picker inside a WebView2 callback creates a nested message loop.
+		await System.Windows.Threading.Dispatcher.Yield();
+		if (_closing)
+		{
+			e.Cancel = true;
+			return;
+		}
+
+		DownloadDestination? destination = null;
 		try
 		{
 			var op = e.DownloadOperation;
-
-			string folder = Path.GetFullPath(_appSettings.DefaultDownloadFolder);
-			Directory.CreateDirectory(folder);
-
+			var settings = AppSettings.LoadOrDefault(_appSettings);
+			string folder = settings.DefaultDownloadFolder;
 			string suggestedName = WebSecurityPolicy.SanitizeDownloadFileName(e.ResultFilePath);
 
-			if (_appSettings.AskWhereToSaveDownloads)
+			if (settings.AskWhereToSaveDownloads)
 			{
-				e.Handled = true;
 				var sfd = new Microsoft.Win32.SaveFileDialog
 				{
 					FileName = suggestedName,
-					InitialDirectory = folder,
+					InitialDirectory = Directory.Exists(folder) ? folder : string.Empty,
 					AddExtension = false,
 					OverwritePrompt = true
 				};
-				if (sfd.ShowDialog(this) == true)
-				{
-					e.ResultFilePath = sfd.FileName;
-				}
-				else
+				if (sfd.ShowDialog(this) != true || _closing)
 				{
 					e.Cancel = true;
 					return;
 				}
+				destination = DownloadDestination.Reserve(sfd.FileName, userSelected: true);
 			}
 			else
 			{
-				string targetPath = Path.Combine(folder, suggestedName);
-				e.ResultFilePath = MakeNonClobberingPath(targetPath);
-				e.Handled = false; // allow default UI
+				Directory.CreateDirectory(folder);
+				destination = DownloadDestination.Reserve(Path.Combine(folder, suggestedName), userSelected: false);
 			}
 
-			// Track in download manager
+			e.ResultFilePath = destination.FilePath;
 			if (_downloadManager == null || !_downloadManager.IsVisible)
 			{
 				_downloadManager = new DownloadManager { Owner = this };
 				_downloadManager.Show();
 			}
-			_downloadManager.TrackDownload(op);
-
-			op.StateChanged += (_, __) =>
-			{
-				if (op.State == CoreWebView2DownloadState.Completed)
-				{
-					if (_appSettings.OpenFolderWhenDone)
-					{
-						try
-						{
-							var startInfo = new ProcessStartInfo("explorer.exe") { UseShellExecute = false };
-							startInfo.ArgumentList.Add("/select,");
-							startInfo.ArgumentList.Add(op.ResultFilePath);
-							Process.Start(startInfo);
-						}
-						catch { }
-					}
-				}
-			};
+			_downloadManager.TrackDownload(op, destination, settings.OpenFolderWhenDone);
 		}
 		catch
 		{
 			// A download whose destination cannot be validated must not fall back to an unknown path.
+			destination?.Dispose();
 			e.Cancel = true;
-			e.Handled = true;
+			if (!_closing)
+				System.Windows.MessageBox.Show(this,
+					"The download could not be saved. Choose a different name or check access to the download folder.",
+					"Download canceled", MessageBoxButton.OK, MessageBoxImage.Warning);
 		}
-	}
-
-	private static string MakeNonClobberingPath(string desiredPath)
-	{
-		try
-		{
-			if (!File.Exists(desiredPath))
-			{
-				return desiredPath;
-			}
-
-			string directory = Path.GetDirectoryName(desiredPath) ?? string.Empty;
-			string filename = Path.GetFileNameWithoutExtension(desiredPath);
-			string extension = Path.GetExtension(desiredPath);
-			for (int i = 1; i < 10_000; i++)
-			{
-				string candidate = Path.Combine(directory, $"{filename} ({i}){extension}");
-				if (!File.Exists(candidate))
-				{
-					return candidate;
-				}
-			}
-		}
-		catch { }
-		return desiredPath;
 	}
 
 	private void MinButton_Click(object sender, RoutedEventArgs e)
