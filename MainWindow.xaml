@@ -17,6 +17,7 @@
     <Window.Resources>
         <!-- Title bar button styles (local to avoid global side effects) -->
         <Style x:Key="TitleBarIconButtonStyle" TargetType="Button">
+            <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="{DynamicResource ColorTextBrush}"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
@@ -147,32 +148,31 @@
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,3,0,0">
                     <Button x:Name="DownloadsButton" Width="32" Height="28" Margin="0,0,2,0" Visibility="Collapsed"
-                            ToolTip="Downloads" AutomationProperties.Name="Downloads" Click="DownloadsButton_Click"
+                            ToolTip="Downloads" Click="DownloadsButton_Click"
                             Style="{StaticResource TitleBarIconButtonStyle}"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True">
-                        <TextBlock Text="&#xE896;" FontFamily="Segoe Fluent Icons" FontSize="13"/>
+                        <TextBlock Text="&#xE896;" FontFamily="{StaticResource IconFont}" FontSize="13"/>
                     </Button>
                     <ToggleButton x:Name="PinButton" Width="32" Height="28" Margin="0,0,2,0"
-                                  ToolTip="Pin on top" Click="PinButton_Click"
+                                  ToolTip="Pin on top" AutomationProperties.Name="Pin on top" Click="PinButton_Click"
                                   Style="{StaticResource TitleBarToggleStyle}"
                                   shell:WindowChrome.IsHitTestVisibleInChrome="True">
-                        <TextBlock Text="&#xE718;" FontFamily="Segoe Fluent Icons" FontSize="13"/>
+                        <TextBlock Text="&#xE718;" FontFamily="{StaticResource IconFont}" FontSize="13"/>
                     </ToggleButton>
                     <Button x:Name="SettingsButton" Width="32" Height="28" Margin="0,0,2,0"
                             ToolTip="Settings" Click="SettingsButton_Click"
                             Style="{StaticResource TitleBarIconButtonStyle}"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True">
-                        <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons" FontSize="13"/>
+                        <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="13"/>
                     </Button>
                     <Button x:Name="MinButton" Width="32" Height="28" Margin="0,0,2,0"
                             ToolTip="Minimize" Click="MinButton_Click"
                             Style="{StaticResource TitleBarIconButtonStyle}"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True">
-                        <TextBlock Text="&#xE921;" FontFamily="Segoe Fluent Icons" FontSize="12"/>
+                        <TextBlock Text="&#xE921;" FontFamily="{StaticResource IconFont}" FontSize="12"/>
                     </Button>
                     <Button Width="32" Height="28" Margin="0,0,2,0"
-                            FontFamily="Segoe Fluent Icons" FontSize="12"
-                            AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}"
+                            FontFamily="{StaticResource IconFont}" FontSize="12"
                             Click="MaximizeRestoreButton_Click" shell:WindowChrome.IsHitTestVisibleInChrome="True">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource TitleBarIconButtonStyle}">
@@ -194,7 +194,7 @@
                             ToolTip="Close" Click="CloseButton_Click"
                             Style="{StaticResource TitleBarCloseButtonStyle}"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True">
-                        <TextBlock Text="&#xE8BB;" FontFamily="Segoe Fluent Icons" FontSize="12"/>
+                        <TextBlock Text="&#xE8BB;" FontFamily="{StaticResource IconFont}" FontSize="12"/>
                     </Button>
                 </StackPanel>
             </Grid>

@@ -31,7 +31,7 @@
         <SolidColorBrush x:Key="SettingsAccentHover" Color="#13B68D"/>
 
         <Style x:Key="IconText" TargetType="TextBlock">
-            <Setter Property="FontFamily" Value="Segoe Fluent Icons"/>
+            <Setter Property="FontFamily" Value="{StaticResource IconFont}"/>
             <Setter Property="FontSize" Value="15"/>
             <Setter Property="TextAlignment" Value="Center"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
@@ -83,7 +83,7 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0"
                                            Text="{TemplateBinding Tag}"
-                                           FontFamily="Segoe Fluent Icons"
+                                           FontFamily="{StaticResource IconFont}"
                                            FontSize="15"
                                            Foreground="{TemplateBinding Foreground}"
                                            VerticalAlignment="Center"/>
@@ -322,7 +322,7 @@
                                    Foreground="#E7E9E9" FontSize="13" FontWeight="SemiBold"/>
                     </StackPanel>
                     <Button Grid.Column="1" Style="{StaticResource WindowButton}" Margin="0,0,6,0"
-                            ToolTip="Close" Click="CloseWindow_Click">
+                            ToolTip="Close" AutomationProperties.Name="Close settings" Click="CloseWindow_Click">
                         <TextBlock Style="{StaticResource IconText}" Text="&#xE8BB;"/>
                     </Button>
                 </Grid>
@@ -391,10 +391,11 @@
                                             <Grid>
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                 <StackPanel VerticalAlignment="Center">
-                                                    <TextBlock Style="{StaticResource CardTitle}" Text="Presentation mode"/>
+                                                    <TextBlock x:Name="UserAgentLabel" Style="{StaticResource CardTitle}" Text="Presentation mode"/>
                                                     <TextBlock Style="{StaticResource CardDescription}" Text="Choose how websites identify this device."/>
                                                 </StackPanel>
-                                                <ComboBox Grid.Column="1" x:Name="UserAgentCombo" Style="{StaticResource SettingsComboBox}">
+                                                <ComboBox Grid.Column="1" x:Name="UserAgentCombo" Style="{StaticResource SettingsComboBox}"
+                                                          AutomationProperties.LabeledBy="{Binding ElementName=UserAgentLabel}">
                                                     <ComboBoxItem Content="Desktop"/>
                                                     <ComboBoxItem Content="Mobile"/>
                                                 </ComboBox>
@@ -403,29 +404,45 @@
                                         <Border Style="{StaticResource SettingRow}">
                                             <Grid>
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                <StackPanel><TextBlock Style="{StaticResource CardTitle}" Text="Default context menu"/><TextBlock Style="{StaticResource CardDescription}" Text="Use the familiar browser right-click menu."/></StackPanel>
-                                                <CheckBox Grid.Column="1" x:Name="DefaultContextMenuCheck" Style="{StaticResource ToggleSwitch}"/>
+                                                <StackPanel>
+                                                    <TextBlock x:Name="DefaultContextMenuLabel" Style="{StaticResource CardTitle}" Text="Default context menu"/>
+                                                    <TextBlock Style="{StaticResource CardDescription}" Text="Use the familiar browser right-click menu."/>
+                                                </StackPanel>
+                                                <CheckBox Grid.Column="1" x:Name="DefaultContextMenuCheck" Style="{StaticResource ToggleSwitch}"
+                                                          AutomationProperties.LabeledBy="{Binding ElementName=DefaultContextMenuLabel}"/>
                                             </Grid>
                                         </Border>
                                         <Border Style="{StaticResource SettingRow}">
                                             <Grid>
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                <StackPanel><TextBlock Style="{StaticResource CardTitle}" Text="Resizable window"/><TextBlock Style="{StaticResource CardDescription}" Text="Allow the app window to be freely resized."/></StackPanel>
-                                                <CheckBox Grid.Column="1" x:Name="ResizableWindowCheck" Style="{StaticResource ToggleSwitch}"/>
+                                                <StackPanel>
+                                                    <TextBlock x:Name="ResizableWindowLabel" Style="{StaticResource CardTitle}" Text="Resizable window"/>
+                                                    <TextBlock Style="{StaticResource CardDescription}" Text="Allow the app window to be freely resized."/>
+                                                </StackPanel>
+                                                <CheckBox Grid.Column="1" x:Name="ResizableWindowCheck" Style="{StaticResource ToggleSwitch}"
+                                                          AutomationProperties.LabeledBy="{Binding ElementName=ResizableWindowLabel}"/>
                                             </Grid>
                                         </Border>
                                         <Border Style="{StaticResource SettingRow}">
                                             <Grid>
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                <StackPanel><TextBlock Style="{StaticResource CardTitle}" Text="Minimize to system tray"/><TextBlock Style="{StaticResource CardDescription}" Text="Keep ChatGPT ready without taking space on the taskbar."/></StackPanel>
-                                                <CheckBox Grid.Column="1" x:Name="MinimizeToTrayCheck" Style="{StaticResource ToggleSwitch}"/>
+                                                <StackPanel>
+                                                    <TextBlock x:Name="MinimizeToTrayLabel" Style="{StaticResource CardTitle}" Text="Minimize to system tray"/>
+                                                    <TextBlock Style="{StaticResource CardDescription}" Text="Keep ChatGPT ready without taking space on the taskbar."/>
+                                                </StackPanel>
+                                                <CheckBox Grid.Column="1" x:Name="MinimizeToTrayCheck" Style="{StaticResource ToggleSwitch}"
+                                                          AutomationProperties.LabeledBy="{Binding ElementName=MinimizeToTrayLabel}"/>
                                             </Grid>
                                         </Border>
                                         <Border Style="{StaticResource LastSettingRow}">
                                             <Grid>
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                <StackPanel><TextBlock Style="{StaticResource CardTitle}" Text="Launch at sign-in"/><TextBlock Style="{StaticResource CardDescription}" Text="Start the app automatically when you sign in to Windows."/></StackPanel>
-                                                <CheckBox Grid.Column="1" x:Name="RunAtStartupCheck" Style="{StaticResource ToggleSwitch}"/>
+                                                <StackPanel>
+                                                    <TextBlock x:Name="RunAtStartupLabel" Style="{StaticResource CardTitle}" Text="Launch at sign-in"/>
+                                                    <TextBlock Style="{StaticResource CardDescription}" Text="Start the app automatically when you sign in to Windows."/>
+                                                </StackPanel>
+                                                <CheckBox Grid.Column="1" x:Name="RunAtStartupCheck" Style="{StaticResource ToggleSwitch}"
+                                                          AutomationProperties.LabeledBy="{Binding ElementName=RunAtStartupLabel}"/>
                                             </Grid>
                                         </Border>
                                     </StackPanel>
@@ -444,10 +461,11 @@
                                 <Border Style="{StaticResource SettingsCard}" Padding="18" Margin="0,0,0,22">
                                     <Grid>
                                         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                                        <TextBlock Style="{StaticResource CardTitle}" Text="Default folder"/>
+                                        <TextBlock x:Name="DownloadFolderLabel" Style="{StaticResource CardTitle}" Text="Default folder"/>
                                         <Grid Grid.Row="1" Margin="0,11,0,0">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                            <TextBox x:Name="DownloadFolderText" Style="{StaticResource ModernTextBox}" Margin="0,0,9,0"/>
+                                            <TextBox x:Name="DownloadFolderText" Style="{StaticResource ModernTextBox}" Margin="0,0,9,0"
+                                                      AutomationProperties.LabeledBy="{Binding ElementName=DownloadFolderLabel}"/>
                                             <Button Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="Browse…" Click="BrowseDownloadFolder_Click"/>
                                         </Grid>
                                     </Grid>
@@ -459,15 +477,23 @@
                                         <Border Style="{StaticResource SettingRow}">
                                             <Grid>
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                <StackPanel><TextBlock Style="{StaticResource CardTitle}" Text="Ask where to save each file"/><TextBlock Style="{StaticResource CardDescription}" Text="Choose a location for every download."/></StackPanel>
-                                                <CheckBox Grid.Column="1" x:Name="AskWhereToSaveCheck" Style="{StaticResource ToggleSwitch}"/>
+                                                <StackPanel>
+                                                    <TextBlock x:Name="AskWhereToSaveLabel" Style="{StaticResource CardTitle}" Text="Ask where to save each file"/>
+                                                    <TextBlock Style="{StaticResource CardDescription}" Text="Choose a location for every download."/>
+                                                </StackPanel>
+                                                <CheckBox Grid.Column="1" x:Name="AskWhereToSaveCheck" Style="{StaticResource ToggleSwitch}"
+                                                          AutomationProperties.LabeledBy="{Binding ElementName=AskWhereToSaveLabel}"/>
                                             </Grid>
                                         </Border>
                                         <Border Style="{StaticResource LastSettingRow}">
                                             <Grid>
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                <StackPanel><TextBlock Style="{StaticResource CardTitle}" Text="Reveal in folder when complete"/><TextBlock Style="{StaticResource CardDescription}" Text="Open File Explorer at the downloaded file."/></StackPanel>
-                                                <CheckBox Grid.Column="1" x:Name="OpenFolderWhenDoneCheck" Style="{StaticResource ToggleSwitch}"/>
+                                                <StackPanel>
+                                                    <TextBlock x:Name="OpenFolderWhenDoneLabel" Style="{StaticResource CardTitle}" Text="Reveal in folder when complete"/>
+                                                    <TextBlock Style="{StaticResource CardDescription}" Text="Open File Explorer at the downloaded file."/>
+                                                </StackPanel>
+                                                <CheckBox Grid.Column="1" x:Name="OpenFolderWhenDoneCheck" Style="{StaticResource ToggleSwitch}"
+                                                          AutomationProperties.LabeledBy="{Binding ElementName=OpenFolderWhenDoneLabel}"/>
                                             </Grid>
                                         </Border>
                                     </StackPanel>
@@ -487,22 +513,34 @@
                                         <Border Style="{StaticResource SettingRow}">
                                             <Grid>
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                <StackPanel><TextBlock Style="{StaticResource CardTitle}" Text="Save passwords"/><TextBlock Style="{StaticResource CardDescription}" Text="Let WebView2 manage password saving in this local browser profile."/></StackPanel>
-                                                <CheckBox Grid.Column="1" x:Name="PasswordAutosaveCheck" Style="{StaticResource ToggleSwitch}"/>
+                                                <StackPanel>
+                                                    <TextBlock x:Name="PasswordAutosaveLabel" Style="{StaticResource CardTitle}" Text="Save passwords"/>
+                                                    <TextBlock Style="{StaticResource CardDescription}" Text="Let WebView2 manage password saving in this local browser profile."/>
+                                                </StackPanel>
+                                                <CheckBox Grid.Column="1" x:Name="PasswordAutosaveCheck" Style="{StaticResource ToggleSwitch}"
+                                                          AutomationProperties.LabeledBy="{Binding ElementName=PasswordAutosaveLabel}"/>
                                             </Grid>
                                         </Border>
                                         <Border Style="{StaticResource SettingRow}">
                                             <Grid>
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                <StackPanel><TextBlock Style="{StaticResource CardTitle}" Text="Autofill forms"/><TextBlock Style="{StaticResource CardDescription}" Text="Remember addresses and common form values on this device."/></StackPanel>
-                                                <CheckBox Grid.Column="1" x:Name="GeneralAutofillCheck" Style="{StaticResource ToggleSwitch}"/>
+                                                <StackPanel>
+                                                    <TextBlock x:Name="GeneralAutofillLabel" Style="{StaticResource CardTitle}" Text="Autofill forms"/>
+                                                    <TextBlock Style="{StaticResource CardDescription}" Text="Remember addresses and common form values on this device."/>
+                                                </StackPanel>
+                                                <CheckBox Grid.Column="1" x:Name="GeneralAutofillCheck" Style="{StaticResource ToggleSwitch}"
+                                                          AutomationProperties.LabeledBy="{Binding ElementName=GeneralAutofillLabel}"/>
                                             </Grid>
                                         </Border>
                                         <Border Style="{StaticResource LastSettingRow}">
                                             <Grid>
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                <StackPanel><TextBlock Style="{StaticResource CardTitle}" Text="Clear private data on exit"/><TextBlock Style="{StaticResource CardDescription}" Text="Sign out and remove cookies, site storage, cache, history, and saved permissions when the app closes."/></StackPanel>
-                                                <CheckBox Grid.Column="1" x:Name="ClearBrowsingDataOnExitCheck" Style="{StaticResource ToggleSwitch}"/>
+                                                <StackPanel>
+                                                    <TextBlock x:Name="ClearBrowsingDataOnExitLabel" Style="{StaticResource CardTitle}" Text="Clear private data on exit"/>
+                                                    <TextBlock Style="{StaticResource CardDescription}" Text="Sign out and remove cookies, site storage, cache, history, and saved permissions when the app closes."/>
+                                                </StackPanel>
+                                                <CheckBox Grid.Column="1" x:Name="ClearBrowsingDataOnExitCheck" Style="{StaticResource ToggleSwitch}"
+                                                          AutomationProperties.LabeledBy="{Binding ElementName=ClearBrowsingDataOnExitLabel}"/>
                                             </Grid>
                                         </Border>
                                     </StackPanel>
@@ -535,21 +573,26 @@
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                 <StackPanel>
                                                     <WrapPanel>
-                                                        <TextBlock Style="{StaticResource CardTitle}" Text="Hardware acceleration"/>
+                                                        <TextBlock x:Name="HardwareAccelerationLabel" Style="{StaticResource CardTitle}" Text="Hardware acceleration"/>
                                                         <Border Margin="8,-2,0,0" Padding="7,2" Background="#173129" CornerRadius="8">
                                                             <TextBlock Text="RECOMMENDED" Foreground="#55CBAA" FontSize="9" FontWeight="Bold"/>
                                                         </Border>
                                                     </WrapPanel>
                                                     <TextBlock Style="{StaticResource CardDescription}" Text="Use your GPU for smoother rendering. Close all app windows and reopen to apply changes."/>
                                                 </StackPanel>
-                                                <CheckBox Grid.Column="1" x:Name="HardwareAccelerationCheck" Style="{StaticResource ToggleSwitch}"/>
+                                                <CheckBox Grid.Column="1" x:Name="HardwareAccelerationCheck" Style="{StaticResource ToggleSwitch}"
+                                                          AutomationProperties.LabeledBy="{Binding ElementName=HardwareAccelerationLabel}"/>
                                             </Grid>
                                         </Border>
                                         <Border Style="{StaticResource LastSettingRow}">
                                             <Grid>
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                <StackPanel><TextBlock Style="{StaticResource CardTitle}" Text="Reduce background activity"/><TextBlock Style="{StaticResource CardDescription}" Text="Suspend page work while the window is minimized."/></StackPanel>
-                                                <CheckBox Grid.Column="1" x:Name="ReduceActivityWhenMinimizedCheck" Style="{StaticResource ToggleSwitch}"/>
+                                                <StackPanel>
+                                                    <TextBlock x:Name="ReduceActivityWhenMinimizedLabel" Style="{StaticResource CardTitle}" Text="Reduce background activity"/>
+                                                    <TextBlock Style="{StaticResource CardDescription}" Text="Suspend page work while the window is minimized."/>
+                                                </StackPanel>
+                                                <CheckBox Grid.Column="1" x:Name="ReduceActivityWhenMinimizedCheck" Style="{StaticResource ToggleSwitch}"
+                                                          AutomationProperties.LabeledBy="{Binding ElementName=ReduceActivityWhenMinimizedLabel}"/>
                                             </Grid>
                                         </Border>
                                     </StackPanel>
@@ -563,14 +606,16 @@
                                             <Grid>
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="92"/></Grid.ColumnDefinitions>
                                                 <StackPanel><TextBlock Style="{StaticResource CardTitle}" Text="Cache limit"/><TextBlock Style="{StaticResource CardDescription}" Text="Megabytes"/></StackPanel>
-                                                <TextBox Grid.Column="1" x:Name="CacheCapText" Style="{StaticResource ModernTextBox}"/>
+                                                <TextBox Grid.Column="1" x:Name="CacheCapText" Style="{StaticResource ModernTextBox}"
+                                                          AutomationProperties.Name="Cache limit in megabytes"/>
                                             </Grid>
                                         </Border>
                                         <Border Grid.Column="1" Padding="18,16">
                                             <Grid>
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="92"/></Grid.ColumnDefinitions>
                                                 <StackPanel><TextBlock Style="{StaticResource CardTitle}" Text="Clean every"/><TextBlock Style="{StaticResource CardDescription}" Text="Days"/></StackPanel>
-                                                <TextBox Grid.Column="1" x:Name="CleanupDaysText" Style="{StaticResource ModernTextBox}"/>
+                                                <TextBox Grid.Column="1" x:Name="CleanupDaysText" Style="{StaticResource ModernTextBox}"
+                                                          AutomationProperties.Name="Cleanup interval in days"/>
                                             </Grid>
                                         </Border>
                                     </Grid>

@@ -3,6 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework">
     <Application.Resources>
+        <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+
         <!-- Shared dark theme brushes -->
         <SolidColorBrush x:Key="ColorBgBrush" Color="#0F1011"/>
         <SolidColorBrush x:Key="ColorPanelBrush" Color="#181B1C"/>

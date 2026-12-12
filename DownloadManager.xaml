@@ -109,6 +109,8 @@
         </Style>
 
         <Style TargetType="ListBoxItem">
+            <Setter Property="AutomationProperties.Name" Value="{Binding FileName}"/>
+            <Setter Property="AutomationProperties.HelpText" Value="{Binding Status}"/>
             <Setter Property="Padding" Value="0"/>
             <Setter Property="Margin" Value="0,0,0,8"/>
             <Setter Property="Background" Value="#151819"/>
@@ -157,8 +159,8 @@
                                    Foreground="#E7E9E9" FontSize="13" FontWeight="SemiBold"/>
                     </StackPanel>
                     <Button Grid.Column="1" Style="{StaticResource WindowCloseButton}" Margin="0,0,6,0"
-                            Click="CloseWindow_Click" ToolTip="Close">
-                        <TextBlock Text="&#xE8BB;" FontFamily="Segoe Fluent Icons" FontSize="12"/>
+                            Click="CloseWindow_Click" ToolTip="Close" AutomationProperties.Name="Close downloads">
+                        <TextBlock Text="&#xE8BB;" FontFamily="{StaticResource IconFont}" FontSize="12"/>
                     </Button>
                 </Grid>
             </Border>
@@ -191,7 +193,7 @@
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <Border Width="34" Height="34" CornerRadius="8" Background="#202627" VerticalAlignment="Center">
-                                        <TextBlock Text="&#xE8A5;" FontFamily="Segoe Fluent Icons" FontSize="15"
+                                        <TextBlock Text="&#xE8A5;" FontFamily="{StaticResource IconFont}" FontSize="15"
                                                    Foreground="#A8B0B2" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     </Border>
                                     <StackPanel Grid.Column="1" Margin="11,0,18,0" VerticalAlignment="Center">
@@ -221,7 +223,7 @@
                             </Style>
                         </StackPanel.Style>
                         <Border Width="48" Height="48" CornerRadius="24" Background="#171B1C" HorizontalAlignment="Center">
-                            <TextBlock Text="&#xE896;" FontFamily="Segoe Fluent Icons" FontSize="20" Foreground="#6F7779"
+                            <TextBlock Text="&#xE896;" FontFamily="{StaticResource IconFont}" FontSize="20" Foreground="#6F7779"
                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <TextBlock Text="No downloads yet" Foreground="#DADDDE" FontSize="13" FontWeight="SemiBold"
