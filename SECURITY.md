@@ -52,7 +52,7 @@ The embedded page still loads the network resources that the ChatGPT website its
 - The project targets .NET 10 LTS.
 - It uses the current WebView2 SDK selected during this audit and the Evergreen WebView2 Runtime, whose browser engine updates independently.
 - NuGet audit is enabled for direct and transitive dependencies.
-- NuGet lock files pin the resolved dependency graph; locked restore is enabled for CI builds.
+- NuGet lock files pin the resolved dependency graph. The release workflow uses the SDK in `global.json` because the SDK selects the single-file linker package. Update the SDK pin and regenerate both lock files together when upgrading .NET.
 - Security-policy regression tests cover trusted-domain boundaries, unsafe schemes, download filename handling, and executable-file detection.
 
 ## What this does not guarantee
@@ -70,10 +70,10 @@ For releases, Authenticode-sign the executable and installer with a protected or
 
 ## Verification
 
-Run:
+Install the exact SDK listed in `global.json`. Restoring the test project also restores its application project reference.
 
 ```powershell
-dotnet restore --locked-mode
+dotnet restore tests\ChatGPTDesktop.SecurityTests\ChatGPTDesktop.SecurityTests.csproj --locked-mode
 dotnet build ChatGPTDesktop.csproj -c Release --no-restore
 dotnet test tests\ChatGPTDesktop.SecurityTests\ChatGPTDesktop.SecurityTests.csproj -c Release --no-restore
 dotnet list ChatGPTDesktop.csproj package --vulnerable --include-transitive
