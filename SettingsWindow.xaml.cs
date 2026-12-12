@@ -1,6 +1,5 @@
 using System;
 using System.Globalization;
-using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -76,9 +75,14 @@ namespace ChatGPTDesktop
         private void Save_Click(object sender, RoutedEventArgs e)
         {
             string? folder = AppSettings.NormalizeDownloadFolder(DownloadFolderText.Text);
-            if (folder == null || File.Exists(folder))
+            if (folder == null)
             {
                 ShowInputError(DownloadsTab, DownloadFolderText, "Enter a full folder path or choose Browse.");
+                return;
+            }
+            if (DownloadDestination.HasFileInFolderPath(folder))
+            {
+                ShowInputError(DownloadsTab, DownloadFolderText, "Part of this path is a file. Choose a different folder.");
                 return;
             }
             if (!int.TryParse(CacheCapText.Text, out int cap) || cap is < 64 or > 4096)

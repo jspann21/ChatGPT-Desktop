@@ -16,6 +16,18 @@ internal sealed class DownloadDestination : IDisposable
         _reservation = reservation;
     }
 
+    internal static bool HasFileInFolderPath(string folder)
+    {
+        // Missing directories can be created later. The nearest existing ancestor
+        // must be a directory, even when the user entered a trailing separator.
+        for (string? path = Path.TrimEndingDirectorySeparator(folder); path != null; path = Path.GetDirectoryName(path))
+        {
+            if (Directory.Exists(path)) return false;
+            if (File.Exists(path)) return true;
+        }
+        return false;
+    }
+
     public static DownloadDestination Reserve(string path, bool userSelected)
     {
         string fullPath = Path.GetFullPath(path);

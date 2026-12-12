@@ -663,7 +663,7 @@ public partial class MainWindow : Window
 			string folder = settings.DefaultDownloadFolder;
 			string suggestedName = WebSecurityPolicy.SanitizeDownloadFileName(e.ResultFilePath);
 
-			if (settings.AskWhereToSaveDownloads)
+			if (settings.AskWhereToSaveDownloads || DownloadDestination.HasFileInFolderPath(folder))
 			{
 				var sfd = new Microsoft.Win32.SaveFileDialog
 				{
